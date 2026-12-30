@@ -11,6 +11,7 @@ public struct Record: Codable, Equatable, Identifiable {
     public var blockedAttempts: Int
     public var outcome: Outcome
     public var exitReason: String?
+    public var slips: [Slip]?
 
     public init(session: Session, end: Date, outcome: Outcome, exitReason: String? = nil) {
         id = UUID()
@@ -19,6 +20,7 @@ public struct Record: Codable, Equatable, Identifiable {
         plannedMinutes = session.duration / 60
         focusedMinutes = session.elapsed(at: end) / 60
         blockedAttempts = session.blockedAttempts
+        slips = session.slips
         self.outcome = outcome
         self.exitReason = exitReason
     }

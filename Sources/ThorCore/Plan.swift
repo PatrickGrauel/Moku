@@ -57,6 +57,12 @@ public struct Plan: Codable, Equatable {
         change(&tasks[i])
     }
 
+    public mutating func move(_ id: UUID, to index: Int) {
+        guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let task = tasks.remove(at: i)
+        tasks.insert(task, at: min(max(0, index), tasks.count))
+    }
+
     public mutating func moveToTop(_ id: UUID) {
         guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
         tasks.insert(tasks.remove(at: i), at: 0)

@@ -90,4 +90,40 @@ final class CoreTests: XCTestCase {
         s.alwaysBoxed = false
         XCTAssertFalse(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)).alwaysBoxed)
     }
+    func testTimelineShowsWhatFilledTheGap() {
+        // 15 min focus, 10 min gap (6 chess, 4 idle), back to work for 5 so far.
+        var first = session(); first.slips = [Slip(date: at(5), app: "Zen")]
+        let r = Record(session: first, end: at(15), outcome: .partly)
+        let log = ActivityLog(spans: [ActivitySpan(app: "Mail", isStudyApp: false, start: at(-20), end: at(-5)),
+                                      ActivitySpan(app: "Chess", isStudyApp: false, start: at(14), end: at(21))])
+        let running = Session(target: "Performance", start: at(25), minutes: 50)
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        let d = DayTimeline(day: t0, records: [r], session: running, activity: log, now: at(30), calendar: utc)
+        XCTAssertEqual(d.blocks.map(\.isSession), [true, false, true])
+        XCTAssertEqual(d.seconds(.focus), 20 * 60); XCTAssertEqual(d.seconds(.other), 6 * 60); XCTAssertEqual(d.seconds(.idle), 4 * 60)
+        XCTAssertEqual(d.blocks[1].totals.map(\.name), ["Chess", "Idle"])
+        XCTAssertEqual(d.blocks[0].slips.count, 1)
+        XCTAssertEqual(d.start, t0); XCTAssertEqual(d.end, at(30))
+    }
+    func testTimelineEndsWhenTheStudyDayIsOver() {
+        let r = Record(session: session(), end: at(50), outcome: .hit)
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        func end(_ m: Double) -> Date? { DayTimeline(day: t0, records: [r], session: nil, activity: ActivityLog(), now: at(m), calendar: utc).end }
+        XCTAssertEqual(end(80), at(80)); XCTAssertEqual(end(200), at(50))
+        XCTAssertTrue(DayTimeline(day: t0, records: [], session: nil, activity: ActivityLog(), now: t0, calendar: utc).isEmpty)
+    }
+    func testActivitySamplesMergeAndLeaveIdleGaps() {
+        var log = ActivityLog()
+        for s in stride(from: 0.0, through: 60, by: 5) { log.sample(app: "Zen", isStudyApp: false, at: t0.addingTimeInterval(s)) }
+        log.sample(app: "Claude", isStudyApp: true, at: t0.addingTimeInterval(65))
+        XCTAssertEqual(log.spans.count, 2); XCTAssertEqual(log.spans[0].end, t0.addingTimeInterval(65))
+        log.sample(app: "Claude", isStudyApp: true, at: t0.addingTimeInterval(600))
+        XCTAssertEqual(log.spans.count, 3)
+    }
+    func testMoveTask() {
+        var p = Plan(tasks: ["A", "B", "C"].map { StudyTask(title: $0, minutes: 25) })
+        p.move(p.tasks[0].id, to: 2); XCTAssertEqual(p.tasks.map(\.title), ["B", "C", "A"])
+        p.move(p.tasks[2].id, to: -4); XCTAssertEqual(p.tasks.map(\.title), ["A", "B", "C"])
+        p.move(p.tasks[1].id, to: 99); XCTAssertEqual(p.tasks.map(\.title), ["A", "C", "B"])
+    }
 }

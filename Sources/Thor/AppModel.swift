@@ -10,6 +10,8 @@ final class AppModel: ObservableObject {
     @Published var settings: Settings { didSet { attempt { try store.save(settings) } } }
     @Published var plan: Plan { didSet { if plan != oldValue { attempt { try store.save(plan) } } } }
     @Published var notes: [Note] { didSet { if notes != oldValue { attempt { try store.save(notes) } } } }
+    @Published private(set) var activity: ActivityLog
+    private var activitySavedAt = Date.distantPast
     @Published var deleted: (task: StudyTask, index: Int)?
     @Published private(set) var now = Date()
     @Published private(set) var finishedEarly: Date?
@@ -26,6 +28,7 @@ final class AppModel: ObservableObject {
         records = store.records()
         plan = store.plan()
         notes = store.notes()
+        activity = store.activity()
         session = store.session()
     }
 
@@ -46,6 +49,7 @@ final class AppModel: ObservableObject {
         guard session == nil, !task.isDone else { return }
         deleted = nil
         now = Date()
+        saveActivity()
         session = Session(target: task.title, start: now, minutes: task.minutes, taskID: task.id)
         saveSession()
     }
@@ -89,8 +93,33 @@ final class AppModel: ObservableObject {
     /// The task after the one in progress.
     var nextTask: StudyTask? { plan.open.first { $0.id != session?.taskID } }
 
-    func countBlockedAttempt() {
+    func timeline(for day: Date) -> DayTimeline {
+        DayTimeline(day: day, records: records, session: session, activity: activity, now: now)
+    }
+
+    /// Only between sessions, only after the day's first one, and not once the study day is over.
+    var shouldRecordActivity: Bool {
+        guard settings.recordsApps, phase != .running else { return false }
+        let ends = records.suffix(20).map { $0.start.addingTimeInterval($0.focusedMinutes * 60) } + (session.map { [$0.deadline] } ?? [])
+        guard let last = ends.max(), Calendar.current.isDate(last, inSameDayAs: now) else { return false }
+        return now.timeIntervalSince(last) <= DayTimeline.dayEndsAfter
+    }
+
+    func recordActivity(app: String, isStudyApp: Bool) {
+        activity.sample(app: app, isStudyApp: isStudyApp, at: now)
+        if now.timeIntervalSince(activitySavedAt) > 60 { saveActivity() }
+    }
+
+    func saveActivity() {
+        activitySavedAt = now
+        attempt { try store.save(activity) }
+    }
+
+    func clearActivity() { activity = ActivityLog(); saveActivity() }
+
+    func countBlockedAttempt(app: String) {
         session?.blockedAttempts += 1
+        session?.slips = (session?.slips ?? []) + [Slip(date: Date(), app: app)]
         saveSession()
     }
 

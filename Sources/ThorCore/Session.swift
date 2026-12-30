@@ -7,6 +7,7 @@ public struct Session: Codable, Equatable {
     public var deadline: Date
     public var blockedAttempts: Int
     public var taskID: UUID?
+    public var slips: [Slip]?
 
     public init(target: String, start: Date, minutes: Int, blockedAttempts: Int = 0, taskID: UUID? = nil) {
         self.taskID = taskID

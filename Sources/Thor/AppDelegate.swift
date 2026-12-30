@@ -3,16 +3,33 @@ import SwiftUI
 import ThorCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var model: AppModel!
     private var blocker: Blocker!
     private let video = VideoWindow()
     private var item: NSStatusItem!
     private let popover = NSPopover()
+    private var popoverClosedAt = Date.distantPast
+    /// An invisible window under the menu bar item that the popover hangs from. Attached to the item
+    /// itself, macOS draws a pill around it while the popover is open, which frames the red box.
+    private lazy var anchor: NSPanel = {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isReleasedWhenClosed = false
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.hidesOnDeactivate = false
+        p.level = .statusBar
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        p.contentView = NSView()
+        return p
+    }()
     private var drift: DriftController!
     private var timer: Timer?
     private var blinkOn = false
     private var lastPhase = AppModel.Phase.idle
+    private var lastSample = Date.distantPast
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let env = ProcessInfo.processInfo.environment
@@ -41,7 +58,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
         item.button?.action = #selector(togglePopover)
+        item.button?.sendAction(on: .leftMouseDown)
+        (item.button?.cell as? NSButtonCell)?.highlightsBy = []
         popover.behavior = .transient
+        popover.delegate = self
         let host = NSHostingController(rootView: RootView(model: model) { [weak self] v in
             self?.popover.performClose(nil)
             self?.video.show(v)
@@ -75,15 +95,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if phase != .running && drift.isShown { drift.close() }
         if phase != lastPhase {
             if phase == .running && lastPhase == .idle { blocker.sessionStarted() }
-            if phase == .review { video.close(); openPopover() }
+            if phase == .review {
+                video.close()
+                openPopover()
+            }
             lastPhase = phase
         }
         if phase == .running { blocker.sweep() }
+        sampleActivity()
         blinkOn.toggle()
         updateTitle(phase)
         let look = model.settings.theme.appearance
         if popover.appearance?.name != look?.name { popover.appearance = look }
     }
+
+    /// Notes the app in front every five seconds. Three minutes without mouse or keyboard count as idle.
+    private func sampleActivity() {
+        guard Date().timeIntervalSince(lastSample) >= 5 else { return }
+        lastSample = Date()
+        guard model.shouldRecordActivity, let any = CGEventType(rawValue: ~0),
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: any) < 180,
+              let app = NSWorkspace.shared.frontmostApplication, app.activationPolicy == .regular,
+              app.processIdentifier != getpid(), let name = app.localizedName else { return }
+        model.recordActivity(app: name, isStudyApp: model.settings.allows(app.bundleIdentifier))
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { model?.saveActivity() }
 
     private func updateTitle(_ phase: AppModel.Phase) {
         guard let button = item.button else { return }
@@ -100,6 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold), .foregroundColor: color]
         // While blinking, the box flashes on and off. Otherwise it's steady, or absent if switched off.
+        // "Time's up" flashes until you answer whether the task is done.
         let blinking = phase == .review || Pace.shouldBlink(s, at: model.now)
         if blinking ? blinkOn : model.settings.alwaysBoxed {
             attrs[.backgroundColor] = NSColor.systemRed
@@ -108,11 +146,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         button.attributedTitle = NSAttributedString(string: text, attributes: attrs)
     }
 
-    @objc private func togglePopover() { popover.isShown ? popover.performClose(nil) : openPopover() }
+    @objc private func togglePopover() {
+        if popover.isShown { popover.performClose(nil) }
+        // The same click may have just closed it by landing outside the popover.
+        else if Date().timeIntervalSince(popoverClosedAt) > 0.3 { openPopover() }
+    }
+
+    func popoverWillClose(_ notification: Notification) { popoverClosedAt = Date() }
+    func popoverDidClose(_ notification: Notification) { anchor.orderOut(nil) }
 
     private func openPopover() {
         guard let button = item.button, !popover.isShown else { return }
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        if let frame = button.window?.frame, let view = anchor.contentView {
+            anchor.setFrame(frame, display: false)
+            anchor.orderFrontRegardless()
+            popover.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+        if !popover.isShown { popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY) }
         NSApp.activate()
         popover.contentViewController?.view.window?.makeKey()
     }
@@ -123,7 +173,7 @@ extension AppDelegate {
     /// Renders the current screen without needing screen-recording permission.
     func snapshot(to url: URL) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
-            let view = NSHostingView(rootView: RootView(model: model, play: { _ in }, showSettings: ProcessInfo.processInfo.environment["THOR_SETTINGS"] != nil).background(Color(nsColor: .windowBackgroundColor)))
+            let view = NSHostingView(rootView: RootView(model: model, play: { _ in }, showSettings: ProcessInfo.processInfo.environment["THOR_SETTINGS"] != nil, showDay: ProcessInfo.processInfo.environment["THOR_DAY"] != nil).background(Color(nsColor: .windowBackgroundColor)))
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
             w.contentView = view

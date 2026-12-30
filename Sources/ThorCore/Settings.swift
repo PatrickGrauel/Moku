@@ -44,6 +44,12 @@ public struct Settings: Codable, Equatable {
     public var lastMinutes: Int
     /// nil in files saved before this setting existed; treated as on.
     private var redBox: Bool?
+    private var recordApps: Bool?
+    /// Whether app names are noted between sessions for the timeline.
+    public var recordsApps: Bool {
+        get { recordApps ?? true }
+        set { recordApps = newValue }
+    }
     private var look: Theme?
     /// nil in older files; Auto follows the Mac's appearance.
     public var theme: Theme {

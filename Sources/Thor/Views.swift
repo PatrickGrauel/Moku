@@ -5,6 +5,7 @@ struct RootView: View {
     @ObservedObject var model: AppModel
     var play: (StudyVideo) -> Void
     @State var showSettings = false
+    @State var showDay = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,7 +17,8 @@ struct RootView: View {
             case .review: ReviewView(model: model).padding(18)
             case .idle:
                 if showSettings { SettingsView(model: model) { showSettings = false }.padding(18) }
-                else { HomeView(model: model) { showSettings = true } }
+                else if showDay { DayView(model: model) { showDay = false }.padding(18) }
+                else { HomeView(model: model, openSettings: { showSettings = true }, openDay: { showDay = true }) }
             }
         }
         .frame(width: 372)
@@ -186,6 +188,13 @@ struct SettingsView: View {
                 Toggle("Red box for the whole session", isOn: $model.settings.alwaysBoxed).toggleStyle(.checkbox)
                 Text("When off, the box only flashes at checkpoints and in the last minute.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            section("Timeline") {
+                Toggle("Record which apps I use between sessions", isOn: $model.settings.recordsApps).toggleStyle(.checkbox)
+                Text("App names only, kept on this Mac for 30 days.").font(.callout).foregroundStyle(.secondary)
+                if !model.activity.spans.isEmpty {
+                    Button("Delete recorded apps") { model.clearActivity() }.buttonStyle(.plain).foregroundStyle(Color.leafInk)
+                }
             }
             section("Exam") {
                 Toggle("Show days to exam", isOn: Binding(

@@ -4,8 +4,11 @@ import ThorCore
 struct HomeView: View {
     @ObservedObject var model: AppModel
     var openSettings: () -> Void
+    var openDay: () -> Void
     @State private var selected: UUID?
     @State private var draft = ""
+    @State private var drag: (id: UUID, from: Int, offset: CGFloat)?
+    private static let rowStep: CGFloat = 38
 
     private var current: StudyTask? {
         model.plan.open.first { $0.id == selected } ?? model.plan.open.first
@@ -15,6 +18,8 @@ struct HomeView: View {
         VStack(spacing: 0) {
             TreeCard(stats: model.stats, now: model.now, daysToExam: model.settings.daysToExam(from: model.now))
             VStack(spacing: 12) {
+                let day = model.timeline(for: model.now)
+                if !day.isEmpty { DayStrip(day: day, open: openDay).padding(.bottom, 4) }
                 header
                 if !model.plan.tasks.isEmpty { list }
                 if let d = model.deleted {
@@ -72,13 +77,28 @@ struct HomeView: View {
                         setMinutes: { m in model.plan.update(t.id) { $0.minutes = m } },
                         moveUp: { withAnimation { model.plan.moveToTop(t.id) }; selected = t.id },
                         delete: { withAnimation { model.delete(t) } },
-                        rename: { model.edit(t, to: $0) })
+                        rename: { model.edit(t, to: $0) },
+                        dragged: { dragRow(t.id, by: $0) },
+                        dropped: { withAnimation(.easeOut(duration: 0.15)) { drag = nil } },
+                        lifted: drag?.id == t.id)
+                    .offset(y: drag?.id == t.id ? drag?.offset ?? 0 : 0)
+                    .zIndex(drag?.id == t.id ? 1 : 0)
+                    // The lifted row follows the pointer exactly; only its neighbours animate.
+                    .transaction { if drag?.id == t.id { $0.animation = nil } }
             }
         }
         .padding(.horizontal, -8)
         if model.plan.tasks.count > 7 {
             ScrollView { rows.padding(.horizontal, 8) }.frame(height: 7 * 38).padding(.horizontal, -8)
         } else { rows }
+    }
+
+    private func dragRow(_ id: UUID, by distance: CGFloat) {
+        guard let index = model.plan.tasks.firstIndex(where: { $0.id == id }) else { return }
+        let from = drag?.id == id ? drag!.from : index
+        let to = min(max(0, from + Int((distance / Self.rowStep).rounded())), model.plan.tasks.count - 1)
+        if to != index { withAnimation(.easeOut(duration: 0.15)) { model.plan.move(id, to: to) } }
+        drag = (id, from, distance - CGFloat(to - from) * Self.rowStep)
     }
 
     private var later: some View {
@@ -132,6 +152,9 @@ struct TaskRow: View {
     var setMinutes: (Int) -> Void
     var moveUp: () -> Void, delete: () -> Void
     var rename: (String) -> Void
+    var dragged: (CGFloat) -> Void
+    var dropped: () -> Void
+    var lifted = false
     @State var hovering = false
     @State var editing = false
     @State private var text = ""
@@ -163,7 +186,6 @@ struct TaskRow: View {
                     .onChange(of: focused) { if !focused { save() } }
                 Button("Save", action: save).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.leafInk)
             } else {
-            Button(action: select) {
                 Text(task.title)
                     .fontWeight(selected ? .semibold : .regular)
                     .strikethrough(task.isDone)
@@ -171,12 +193,17 @@ struct TaskRow: View {
                     .lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                     .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).disabled(task.isDone).help(task.title)
+                    .help(task.title)
+                    .onTapGesture { if !task.isDone { select() } }
+                    .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                        .onChanged { dragged($0.translation.height) }
+                        .onEnded { _ in dropped() })
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { if !task.isDone { select() } }
             .accessibilityAddTraits(selected ? .isSelected : [])
             .simultaneousGesture(TapGesture(count: 2).onEnded { if !task.isDone { beginEditing() } })
 
-            if hovering {
+            if hovering && !lifted {
                 HStack(spacing: 0) {
                     if !task.isDone { IconButton(symbol: "pencil", label: "Edit", action: beginEditing) }
                     IconButton(symbol: "trash", label: "Remove", action: delete)
@@ -209,6 +236,9 @@ struct TaskRow: View {
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(selected ? Color.leafInk.opacity(0.13) : .primary.opacity(hovering ? 0.05 : 0),
                     in: RoundedRectangle(cornerRadius: 9))
+        .background {
+            if lifted { RoundedRectangle(cornerRadius: 9).fill(.regularMaterial).shadow(color: .black.opacity(0.3), radius: 6, y: 2) }
+        }
         .onHover { hovering = $0 }
     }
 }

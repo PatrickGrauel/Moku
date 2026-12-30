@@ -11,6 +11,9 @@ extension Color {
     static let leaf = adaptive(light: rgb(0.11, 0.45, 0.31), dark: rgb(0.13, 0.50, 0.35))
     /// The same green for text, icons and lines.
     static let leafInk = adaptive(light: rgb(0.10, 0.43, 0.29), dark: rgb(0.45, 0.82, 0.62))
+    /// Timeline fills, checked for contrast and colour blindness; height backs them up.
+    static let focusFill = adaptive(light: rgb(0.106, 0.498, 0.333), dark: rgb(0.184, 0.639, 0.455))
+    static let otherFill = adaptive(light: rgb(0.910, 0.455, 0.231), dark: rgb(0.878, 0.482, 0.271))
     static let skyTop = adaptive(light: rgb(0.80, 0.90, 0.94), dark: rgb(0.08, 0.13, 0.20))
     static let skyBottom = adaptive(light: rgb(0.95, 0.96, 0.90), dark: rgb(0.14, 0.24, 0.27))
     static let hill = adaptive(light: rgb(0.63, 0.77, 0.56), dark: rgb(0.14, 0.31, 0.24))

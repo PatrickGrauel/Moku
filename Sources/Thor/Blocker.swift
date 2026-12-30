@@ -59,7 +59,8 @@ final class Blocker {
         // One switch can raise several events, and hiding may surface another blocked app.
         guard Date() > quietUntil, !isDrifting() else { return }
         quietUntil = Date().addingTimeInterval(2)
-        model.countBlockedAttempt()
-        onBlock(app.localizedName ?? "That app")
+        let name = app.localizedName ?? "That app"
+        model.countBlockedAttempt(app: name)
+        onBlock(name)
     }
 }
