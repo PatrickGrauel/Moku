@@ -1,0 +1,179 @@
+import SwiftUI
+import ThorCore
+
+struct HomeView: View {
+    @ObservedObject var model: AppModel
+    var openSettings: () -> Void
+    @State private var selected: UUID?
+    @State private var draft = ""
+
+    private var current: StudyTask? {
+        model.plan.open.first { $0.id == selected } ?? model.plan.open.first
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TreeCard(stats: model.stats, now: model.now, daysToExam: model.settings.daysToExam(from: model.now))
+            VStack(spacing: 12) {
+                header
+                if !model.plan.tasks.isEmpty { list }
+                addField
+                startButton
+            }
+            .padding(16)
+        }
+        .overlay(alignment: .topTrailing) {
+            Menu {
+                Button("Settings", action: openSettings)
+                Divider()
+                Button("Quit Thor") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold)).frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Settings and quit")
+            .padding(8)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Today").font(.title3.bold())
+            Spacer()
+            if !model.plan.open.isEmpty {
+                Text("\(Plan.duration(model.plan.minutesLeft)) left, done by \(model.plan.finish(startingAt: model.now).formatted(date: .omitted, time: .shortened))")
+                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            } else if model.plan.doneCount > 0 {
+                Text("\(model.plan.doneCount) of \(model.plan.doneCount) done").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var list: some View {
+        let rows = VStack(spacing: 2) {
+            ForEach(model.plan.tasks) { t in
+                TaskRow(task: t, selected: t.id == current?.id,
+                        select: { selected = t.id },
+                        toggle: { withAnimation(.easeOut(duration: 0.2)) { model.toggleDone(t) } },
+                        setMinutes: { m in model.plan.update(t.id) { $0.minutes = m } },
+                        moveUp: { withAnimation { model.plan.moveToTop(t.id) }; selected = t.id },
+                        delete: { withAnimation { model.plan.tasks.removeAll { $0.id == t.id } } })
+            }
+        }
+        .padding(.horizontal, -8)
+        if model.plan.tasks.count > 7 {
+            ScrollView { rows.padding(.horizontal, 8) }.frame(height: 7 * 38).padding(.horizontal, -8)
+        } else { rows }
+    }
+
+    private var addField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "plus").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(model.plan.tasks.isEmpty ? "What needs to get done today?" : "Add a task, e.g. Mock exam 75m", text: $draft)
+                .textFieldStyle(.plain)
+                .onSubmit { withAnimation(.easeOut(duration: 0.2)) { if model.addTask(draft) { draft = "" } } }
+        }
+        .field()
+    }
+
+    @ViewBuilder private var startButton: some View {
+        if let t = current {
+            Button { model.start(t) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                    Text("Start \(Plan.duration(t.minutes))").fontWeight(.semibold)
+                    Spacer(minLength: 4)
+                    Text("until \(model.now.addingTimeInterval(Double(t.minutes) * 60).formatted(date: .omitted, time: .shortened))")
+                        .monospacedDigit().fixedSize()
+                }
+            }
+            .buttonStyle(PrimaryButton())
+            .accessibilityLabel("Start \(t.title), \(Plan.duration(t.minutes))")
+        } else if model.plan.doneCount > 0 {
+            Label("All done. Enjoy your evening.", systemImage: "checkmark.seal.fill")
+                .foregroundStyle(Color.leafInk).padding(.vertical, 6)
+        }
+    }
+}
+
+struct TaskRow: View {
+    let task: StudyTask
+    let selected: Bool
+    var select: () -> Void, toggle: () -> Void
+    var setMinutes: (Int) -> Void
+    var moveUp: () -> Void, delete: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Button(action: toggle) {
+                Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 17)).foregroundStyle(task.isDone || selected ? Color.leafInk : .secondary)
+                    .frame(width: 24, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(task.isDone ? "Mark \(task.title) as not done" : "Mark \(task.title) as done")
+
+            Button(action: select) {
+                Text(task.title)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .strikethrough(task.isDone)
+                    .foregroundStyle(task.isDone ? .secondary : .primary)
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(task.isDone).help(task.title)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+
+            Menu {
+                Section("Duration") {
+                    ForEach([15, 25, 45, 50, 60, 75, 90, 120], id: \.self) { m in
+                        Button { setMinutes(m) } label: { if m == task.minutes { Label(Plan.duration(m), systemImage: "checkmark") } else { Text(Plan.duration(m)) } }
+                    }
+                }
+                Divider()
+                if !task.isDone { Button("Move to top", action: moveUp) }
+                Button("Delete", role: .destructive, action: delete)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(task.isDone ? "\(Int(task.focusedMinutes.rounded())) min focused" : Plan.duration(task.minutes)).monospacedDigit()
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                }
+                .font(.callout).foregroundStyle(.secondary).frame(minHeight: 28).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Options for \(task.title)")
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(selected ? Color.leafInk.opacity(0.13) : .primary.opacity(hovering ? 0.05 : 0),
+                    in: RoundedRectangle(cornerRadius: 9))
+        .onHover { hovering = $0 }
+    }
+}
+
+struct TreeCard: View {
+    let stats: Stats, now: Date
+    let daysToExam: Int?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            // Glass lets the desktop be the sky.
+            if theme != .glass { LinearGradient(colors: [.skyTop, .skyBottom], startPoint: .top, endPoint: .bottom) }
+            Canvas { ctx, s in
+                ctx.fill(Path(ellipseIn: CGRect(x: -s.width * 0.35, y: s.height * 0.70, width: s.width * 1.1, height: s.height)), with: .color(.hillBack.opacity(theme == .glass ? 0.45 : 1)))
+                ctx.fill(Path(ellipseIn: CGRect(x: -s.width * 0.1, y: s.height * 0.80, width: s.width * 1.5, height: s.height)), with: .color(.hill.opacity(theme == .glass ? 0.6 : 1)))
+            }
+            TreeView(size: stats.treeSize).frame(width: 190).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(stats.stage).font(.title2.bold())
+                Text("\(Int(stats.minutes(onDayOf: now))) min focused today")
+                if let h = stats.hitRate { Text("\(Int((h * 100).rounded()))% of sessions finished") }
+                if let d = daysToExam { Text(d == 0 ? "Exam today" : "\(d) day\(d == 1 ? "" : "s") to exam").fontWeight(.semibold) }
+            }
+            .font(.callout).padding(16).frame(maxHeight: .infinity, alignment: .top)
+        }
+        .frame(height: 156).clipped()
+    }
+}

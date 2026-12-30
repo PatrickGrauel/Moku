@@ -1,0 +1,93 @@
+import XCTest
+@testable import ThorCore
+
+final class CoreTests: XCTestCase {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    func session(blocked: Int = 0) -> Session { Session(target: "40 Air Law", start: t0, minutes: 50, blockedAttempts: blocked) }
+    func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60) }
+
+    func testClockAndDeadline() {
+        XCTAssertEqual(Pace.clock(session().remaining(at: t0)), "50:00")
+        XCTAssertEqual(Pace.clock(3661), "1:01:01")
+        XCTAssertEqual(session().remaining(at: at(80)), 0)
+        XCTAssertFalse(session().isOver(at: at(49.9)))
+        XCTAssertTrue(session().isOver(at: at(50)))
+    }
+    func testUrgencyAndBlink() {
+        let s = session()
+        XCTAssertEqual(Pace.urgency(s, at: at(10)), .calm)
+        XCTAssertEqual(Pace.urgency(s, at: at(40)), .soon)
+        XCTAssertEqual(Pace.urgency(s, at: at(46)), .critical)
+        XCTAssertFalse(Pace.shouldBlink(s, at: t0))
+        XCTAssertEqual(Pace.checkpoint(s, at: at(25).addingTimeInterval(3)), 50)
+        XCTAssertFalse(Pace.shouldBlink(s, at: at(26)))
+        XCTAssertTrue(Pace.shouldBlink(s, at: at(49.5)))
+    }
+    func testGrowthRewardsFocusAndNeverShrinks() {
+        let hit = Record(session: session(), end: at(50), outcome: .hit)
+        XCTAssertEqual(hit.growth, 25)
+        XCTAssertLessThan(Record(session: session(blocked: 4), end: at(50), outcome: .hit).growth, hit.growth)
+        XCTAssertLessThan(Record(session: session(), end: at(50), outcome: .missed).growth, hit.growth)
+        XCTAssertLessThan(Record(session: session(), end: at(1), outcome: .hit).growth, 2)
+        XCTAssertEqual(Record(session: session(blocked: 99), end: t0, outcome: .abandoned).growth, 1)
+    }
+    func testTreeOnlyGrows() {
+        let r = Outcome.allCases.map { Record(session: session(blocked: 9), end: at(5), outcome: $0) }
+        var last = 0.0
+        for i in 1...r.count { let s = Stats(Array(r.prefix(i))).treeSize; XCTAssertGreaterThan(s, last); last = s }
+        XCTAssertEqual(Stats([]).stage, "Seed")
+    }
+    func testAllowlist() {
+        let s = Settings.standard
+        for id in ["com.spotify.client", "com.anthropic.claudefordesktop", "com.apple.finder"] { XCTAssertTrue(s.allows(id)) }
+        for id in ["app.zen-browser.zen", "com.google.Chrome", "com.apple.Safari", "net.whatsapp.WhatsApp"] { XCTAssertFalse(s.allows(id)) }
+    }
+    func testVideoLinks() {
+        for u in ["https://www.youtube.com/watch?v=abcdefghijk&t=30s", "youtu.be/abcdefghijk?si=x",
+                  "https://m.youtube.com/live/abcdefghijk"] { XCTAssertEqual(StudyVideo.videoID(from: u), "abcdefghijk") }
+        for u in ["https://www.youtube.com/", "https://youtube.com/@channel", "https://evil-youtube.com/watch?v=abcdefghijk",
+                  "https://youtube.com/watch?v=\");alert(1)", ""] { XCTAssertNil(StudyVideo.videoID(from: u), u) }
+    }
+    func testStoreRoundTripAndCorruptFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = try Store(folder: dir)
+        try store.save(session()); XCTAssertEqual(store.session(), session())
+        try store.save(nil as Session?); XCTAssertNil(store.session())
+        try Data("oops".utf8).write(to: dir.appendingPathComponent("history.json"))
+        XCTAssertEqual(store.records(), [])
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertTrue(files.contains { $0.hasPrefix("history-unreadable") })
+    }
+    func testTaskParsing() {
+        let a = StudyTask.parse("- Mock exam POF 75m", defaultMinutes: 50)
+        XCTAssertEqual(a?.title, "Mock exam POF"); XCTAssertEqual(a?.minutes, 75)
+        let b = StudyTask.parse("Annex 14", defaultMinutes: 50)
+        XCTAssertEqual(b?.title, "Annex 14"); XCTAssertEqual(b?.minutes, 50)
+        XCTAssertNil(StudyTask.parse("   ", defaultMinutes: 50))
+        XCTAssertEqual(StudyTask.parse("Long 900 min", defaultMinutes: 50)?.minutes, 180)
+    }
+    func testPlanTotalsAndCarryOver() {
+        var p = Plan(tasks: [StudyTask(title: "A", minutes: 60), StudyTask(title: "B", minutes: 25)])
+        XCTAssertEqual(p.finish(startingAt: t0), at(85))
+        p.update(p.tasks[0].id) { $0.doneAt = t0 }
+        XCTAssertEqual(p.minutesLeft, 25); XCTAssertEqual(p.doneCount, 1)
+        p.clearFinished(before: t0); XCTAssertEqual(p.tasks.count, 2)
+        p.clearFinished(before: t0.addingTimeInterval(86400 * 2)); XCTAssertEqual(p.tasks.map(\.title), ["B"])
+        XCTAssertEqual(Plan.duration(255), "4 h 15 min")
+    }
+    func testOldSessionFileStillLoads() throws {
+        let old = #"{"target":"x","start":0,"deadline":60,"blockedAttempts":1}"#
+        XCTAssertNil(try JSONDecoder().decode(Session.self, from: Data(old.utf8)).taskID)
+    }
+    func testRedBoxSetting() throws {
+        let old = #"{"allowed":[],"videos":[],"lastMinutes":50}"#
+        var s = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
+        XCTAssertTrue(s.alwaysBoxed)
+        XCTAssertEqual(s.theme, .auto)
+        s.theme = .glass
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)).theme, .glass)
+        s.alwaysBoxed = false
+        XCTAssertFalse(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)).alwaysBoxed)
+    }
+}

@@ -1,0 +1,34 @@
+import XCTest
+import ThorCore
+@testable import Thor
+
+@MainActor
+final class FlowTests: XCTestCase {
+    private func model(_ dir: URL) throws -> AppModel { AppModel(store: try Store(folder: dir)) }
+    private var dir: URL!
+    override func setUp() { dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    func testFinishingChecksOffTheTaskAndSurvivesRelaunch() throws {
+        var m = try model(dir)
+        XCTAssertTrue(m.addTask("Mock exam 75m")); XCTAssertTrue(m.addTask("Sheet 25m"))
+        m.start(m.plan.tasks[0])
+        XCTAssertEqual(m.phase, .running); XCTAssertEqual(m.nextTask?.title, "Sheet")
+        m = try model(dir) // relaunch mid-session
+        XCTAssertEqual(m.phase, .running); XCTAssertEqual(m.session?.duration, 75 * 60)
+        m.finishEarly(); XCTAssertEqual(m.phase, .review)
+        m.complete(.hit); XCTAssertEqual(m.phase, .idle)
+        m = try model(dir)
+        XCTAssertEqual(m.plan.open.map(\.title), ["Sheet"]); XCTAssertEqual(m.records.count, 1)
+    }
+    func testUnfinishedTaskStaysOpen() throws {
+        let m = try model(dir); _ = m.addTask("A")
+        m.start(m.plan.tasks[0]); m.finishEarly(); m.complete(.partly)
+        XCTAssertEqual(m.plan.open.count, 1)
+    }
+    func testStoppingNeedsTheWaitAndAReason() throws {
+        let m = try model(dir); _ = m.addTask("A"); m.start(m.plan.tasks[0])
+        m.abandon(reason: "a perfectly good reason"); XCTAssertEqual(m.phase, .running)
+        m.requestExit(); m.abandon(reason: "a perfectly good reason"); XCTAssertEqual(m.phase, .running)
+    }
+}

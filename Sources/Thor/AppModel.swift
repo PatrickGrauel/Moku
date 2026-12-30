@@ -1,0 +1,102 @@
+import AppKit
+import ThorCore
+
+@MainActor
+final class AppModel: ObservableObject {
+    enum Phase: Equatable { case idle, running, review }
+
+    @Published private(set) var session: Session?
+    @Published private(set) var records: [Record]
+    @Published var settings: Settings { didSet { attempt { try store.save(settings) } } }
+    @Published var plan: Plan { didSet { if plan != oldValue { attempt { try store.save(plan) } } } }
+    @Published private(set) var now = Date()
+    @Published private(set) var finishedEarly: Date?
+    @Published private(set) var exitUnlocksAt: Date?
+    @Published var storageError: String?
+
+    let store: Store
+    static let exitDelay: TimeInterval = 60
+    static let minimumReason = 10
+
+    init(store: Store) {
+        self.store = store
+        settings = store.settings()
+        records = store.records()
+        plan = store.plan()
+        session = store.session()
+    }
+
+    var phase: Phase {
+        guard let session else { return .idle }
+        return finishedEarly != nil || session.isOver(at: now) ? .review : .running
+    }
+    var stats: Stats { Stats(records) }
+    var exitSecondsLeft: Int? { exitUnlocksAt.map { max(0, Int($0.timeIntervalSince(now).rounded(.up))) } }
+
+    func tick() {
+        now = Date()
+        if phase != .running { exitUnlocksAt = nil }
+        if phase == .idle { plan.clearFinished(before: now) }
+    }
+
+    func start(_ task: StudyTask) {
+        guard session == nil, !task.isDone else { return }
+        now = Date()
+        session = Session(target: task.title, start: now, minutes: task.minutes, taskID: task.id)
+        saveSession()
+    }
+
+    func addTask(_ text: String) -> Bool {
+        guard let task = StudyTask.parse(text, defaultMinutes: settings.lastMinutes) else { return false }
+        plan.tasks.append(task)
+        return true
+    }
+
+    func toggleDone(_ task: StudyTask) {
+        plan.update(task.id) { $0.doneAt = $0.isDone ? nil : Date() }
+    }
+
+    /// The task after the one in progress.
+    var nextTask: StudyTask? { plan.open.first { $0.id != session?.taskID } }
+
+    func countBlockedAttempt() {
+        session?.blockedAttempts += 1
+        saveSession()
+    }
+
+    func finishEarly() { finishedEarly = Date() }
+    func resumeSession() { finishedEarly = nil }
+    func requestExit() { exitUnlocksAt = Date().addingTimeInterval(Self.exitDelay) }
+    func cancelExit() { exitUnlocksAt = nil }
+
+    func abandon(reason: String) {
+        guard exitSecondsLeft == 0, reason.trimmingCharacters(in: .whitespacesAndNewlines).count >= Self.minimumReason else { return }
+        close(.abandoned, end: Date(), reason: reason)
+    }
+
+    func complete(_ outcome: Outcome) {
+        guard phase == .review else { return }
+        close(outcome, end: finishedEarly ?? Date())
+    }
+
+    private func close(_ outcome: Outcome, end: Date, reason: String? = nil) {
+        guard let s = session else { return }
+        records.append(Record(session: s, end: end, outcome: outcome, exitReason: reason))
+        attempt { try store.save(records) }
+        plan.update(s.taskID) {
+            $0.focusedMinutes += s.elapsed(at: end) / 60
+            if outcome == .hit { $0.doneAt = Date() }
+        }
+        session = nil
+        finishedEarly = nil
+        exitUnlocksAt = nil
+        saveSession()
+    }
+
+    private func saveSession() { attempt { try store.save(session) } }
+
+    private func attempt(_ work: () throws -> Void) {
+        do { try work(); storageError = nil }
+        catch { storageError = "Couldn't save: \(error.localizedDescription)" }
+    }
+}
