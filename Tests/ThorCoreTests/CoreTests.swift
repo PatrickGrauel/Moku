@@ -126,4 +126,13 @@ final class CoreTests: XCTestCase {
         p.move(p.tasks[2].id, to: -4); XCTAssertEqual(p.tasks.map(\.title), ["A", "B", "C"])
         p.move(p.tasks[1].id, to: 99); XCTAssertEqual(p.tasks.map(\.title), ["A", "C", "B"])
     }
+    func testPages() {
+        let s = Settings.standard
+        for ok in ["https://app.atplquestions.com/quiz?id=3", "http://atplquestions.com", "about:newtab", "file:///a.pdf",
+                   "https://www.youtube.com/watch?v=zR__MlCbZAQ&t=60s", "https://youtu.be/zR__MlCbZAQ"] { XCTAssertTrue(s.allowsPage(ok), ok) }
+        for no in ["https://www.youtube.com/", "https://www.youtube.com/watch?v=abcdefghijk", "https://www.chess.com/play",
+                   "https://notatplquestions.com", "https://atplquestions.com.evil.net", "https://x.com/?u=atplquestions.com"] { XCTAssertFalse(s.allowsPage(no), no) }
+        XCTAssertEqual(Sites.host(from: " https://www.EASA.europa.eu/x "), "easa.europa.eu")
+        XCTAssertFalse(Sites.canAllow("youtube.com")); XCTAssertFalse(Sites.canAllow("hello")); XCTAssertTrue(Sites.canAllow("claude.ai"))
+    }
 }

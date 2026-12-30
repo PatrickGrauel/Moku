@@ -12,6 +12,7 @@ struct RootView: View {
             if let e = model.storageError {
                 Label(e, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.red).padding(12)
             }
+            if !model.canReadTabs && model.phase != .review { TabAccess().padding([.horizontal, .top], 14).padding(.bottom, 4) }
             switch model.phase {
             case .running: RunningView(model: model, play: play).padding(18)
             case .review: ReviewView(model: model).padding(18)
@@ -25,6 +26,20 @@ struct RootView: View {
         .fixedSize(horizontal: false, vertical: true)
         .background(model.settings.theme.background.ignoresSafeArea())
         .environment(\.theme, model.settings.theme)
+    }
+}
+
+/// Shown until macOS lets Thor see which Zen tab is open. Until then Zen is blocked as a whole.
+struct TabAccess: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Zen is fully blocked until Thor may see which tab is open.")
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Allow") { TabReader.askForPermission() }.buttonStyle(SoftButton()).frame(width: 72)
+        }
+        .padding(10)
+        .background(Color.otherFill.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -140,6 +155,7 @@ struct SettingsView: View {
     var close: () -> Void
     @State private var link = ""
     @State private var title = ""
+    @State private var site = ""
 
     private var candidates: [AllowedApp] {
         NSWorkspace.shared.runningApplications
@@ -155,6 +171,8 @@ struct SettingsView: View {
                 Spacer()
                 Button("Done", action: close).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.leafInk)
             }
+            ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
             section("Theme") {
                 Picker("Theme", selection: $model.settings.theme) {
                     ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -169,6 +187,15 @@ struct SettingsView: View {
                     ForEach(candidates) { a in Button(a.name) { model.settings.allowed.append(a) } }
                 } label: { Label("Add an open app", systemImage: "plus").foregroundStyle(Color.leafInk) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.top, 4)
+            }
+            section("Websites allowed in Zen") {
+                ForEach(model.settings.sites, id: \.self) { s in
+                    row(s) { model.settings.sites.removeAll { $0 == s } }
+                }
+                TextField("Add a website, e.g. easa.europa.eu", text: $site).field().padding(.top, 4).onSubmit(addSite)
+                if !site.isEmpty && !Sites.canAllow(site) {
+                    Text("Enter a website address. Add YouTube as single videos below.").font(.callout).foregroundStyle(.secondary)
+                }
             }
             section("Study videos") {
                 ForEach(model.settings.videos) { v in
@@ -205,7 +232,18 @@ struct SettingsView: View {
                     DatePicker("Date", selection: Binding(get: { d }, set: { model.settings.examDate = $0 }), displayedComponents: .date)
                 }
             }
+            }
+            .padding(.trailing, 12)
+            }
+            .frame(height: 520)
+            .padding(.trailing, -12)
         }
+    }
+
+    private func addSite() {
+        guard Sites.canAllow(site), let host = Sites.host(from: site) else { return }
+        if !model.settings.sites.contains(host) { model.settings.sites.append(host) }
+        site = ""
     }
 
     private func addVideo() {

@@ -12,6 +12,8 @@ final class AppModel: ObservableObject {
     @Published var notes: [Note] { didSet { if notes != oldValue { attempt { try store.save(notes) } } } }
     @Published private(set) var activity: ActivityLog
     private var activitySavedAt = Date.distantPast
+    /// Whether macOS lets Thor see which tab is open.
+    @Published private(set) var canReadTabs = TabReader.hasPermission
     @Published var deleted: (task: StudyTask, index: Int)?
     @Published private(set) var now = Date()
     @Published private(set) var finishedEarly: Date?
@@ -41,6 +43,8 @@ final class AppModel: ObservableObject {
 
     func tick() {
         now = Date()
+        let access = TabReader.hasPermission
+        if access != canReadTabs { canReadTabs = access }
         if phase != .running { exitUnlocksAt = nil }
         if phase == .idle { plan.clearFinished(before: now) }
     }

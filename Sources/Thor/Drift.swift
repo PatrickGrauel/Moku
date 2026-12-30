@@ -12,6 +12,7 @@ final class DriftController {
 
     init(model: AppModel) { self.model = model }
 
+    var onClose: () -> Void = {}
     var isShown: Bool { !panels.isEmpty }
 
     private final class KeyPanel: NSPanel {
@@ -58,6 +59,7 @@ final class DriftController {
     func close() {
         let closing = panels
         panels = []
+        onClose()
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.2
             for p in closing { p.animator().alphaValue = 0 }

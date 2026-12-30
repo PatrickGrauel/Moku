@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         blocker.onAllowed = { [weak self] in
             if self?.drift.isShown == true { self?.drift.allowedAppActivated() }
         }
+        drift.onClose = { [weak self] in self?.blocker.driftClosed() }
         blocker.isDrifting = { [weak self] in self?.drift.isShown ?? false }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

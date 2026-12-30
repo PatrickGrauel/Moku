@@ -44,6 +44,12 @@ public struct Settings: Codable, Equatable {
     public var lastMinutes: Int
     /// nil in files saved before this setting existed; treated as on.
     private var redBox: Bool?
+    private var allowedSites: [String]?
+    /// Hosts allowed in a browser that Thor can read tab by tab.
+    public var sites: [String] {
+        get { allowedSites ?? ["atplquestions.com"] }
+        set { allowedSites = newValue }
+    }
     private var recordApps: Bool?
     /// Whether app names are noted between sessions for the timeline.
     public var recordsApps: Bool {

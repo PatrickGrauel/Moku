@@ -22,5 +22,7 @@ cat > "$app/Contents/Info.plist" <<P
 <key>LSUIElement</key><true/>
 </dict></plist>
 P
-codesign --force --sign - "$app"
+# A stable signature keeps the Accessibility permission across rebuilds; without a certificate, sign ad hoc.
+identity="$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')"
+codesign --force --sign "${identity:--}" "$app"
 echo "Built $app"
