@@ -29,6 +29,17 @@ final class FlowTests: XCTestCase {
         m.addToToday(m.notes[0])
         XCTAssertEqual(m.plan.open.first?.minutes, 15); XCTAssertEqual(m.notes.map(\.text), ["Buy milk"])
     }
+    func testEditRemoveAndUndo() throws {
+        var m = try model(dir); for t in ["A 25m", "B 50m", "C 60m"] { _ = m.addTask(t) }
+        m.edit(m.plan.tasks[1], to: "Mock exam Performance")
+        XCTAssertEqual(m.plan.tasks[1].title, "Mock exam Performance"); XCTAssertEqual(m.plan.tasks[1].minutes, 50)
+        m.edit(m.plan.tasks[1], to: "Performance 75m"); XCTAssertEqual(m.plan.tasks[1].minutes, 75)
+        m.edit(m.plan.tasks[1], to: "  "); XCTAssertEqual(m.plan.tasks[1].title, "Performance")
+        m.delete(m.plan.tasks[1]); XCTAssertEqual(m.plan.tasks.map(\.title), ["A", "C"])
+        m.undoDelete(); XCTAssertEqual(m.plan.tasks.map(\.title), ["A", "Performance", "C"])
+        m.delete(m.plan.tasks[0]); m = try model(dir)
+        XCTAssertEqual(m.plan.tasks.map(\.title), ["Performance", "C"])
+    }
     func testUnfinishedTaskStaysOpen() throws {
         let m = try model(dir); _ = m.addTask("A")
         m.start(m.plan.tasks[0]); m.finishEarly(); m.complete(.partly)

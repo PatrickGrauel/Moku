@@ -17,6 +17,19 @@ struct HomeView: View {
             VStack(spacing: 12) {
                 header
                 if !model.plan.tasks.isEmpty { list }
+                if let d = model.deleted {
+                    HStack {
+                        Text("Removed \(d.task.title)").lineLimit(1).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Undo") { withAnimation { model.undoDelete() } }
+                            .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.leafInk)
+                    }
+                    .font(.callout)
+                    .task(id: d.task.id) {
+                        try? await Task.sleep(for: .seconds(8))
+                        if !Task.isCancelled { withAnimation { model.deleted = nil } }
+                    }
+                }
                 addField
                 startButton
                 if !model.notes.isEmpty { later }
@@ -58,7 +71,8 @@ struct HomeView: View {
                         toggle: { withAnimation(.easeOut(duration: 0.2)) { model.toggleDone(t) } },
                         setMinutes: { m in model.plan.update(t.id) { $0.minutes = m } },
                         moveUp: { withAnimation { model.plan.moveToTop(t.id) }; selected = t.id },
-                        delete: { withAnimation { model.plan.tasks.removeAll { $0.id == t.id } } })
+                        delete: { withAnimation { model.delete(t) } },
+                        rename: { model.edit(t, to: $0) })
             }
         }
         .padding(.horizontal, -8)
@@ -117,7 +131,18 @@ struct TaskRow: View {
     var select: () -> Void, toggle: () -> Void
     var setMinutes: (Int) -> Void
     var moveUp: () -> Void, delete: () -> Void
-    @State private var hovering = false
+    var rename: (String) -> Void
+    @State var hovering = false
+    @State var editing = false
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    private func beginEditing() { text = task.title; editing = true }
+    private func save() {
+        guard editing else { return }
+        editing = false
+        rename(text)
+    }
 
     var body: some View {
         HStack(spacing: 9) {
@@ -129,6 +154,15 @@ struct TaskRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(task.isDone ? "Mark \(task.title) as not done" : "Mark \(task.title) as done")
 
+            if editing {
+                TextField("Task", text: $text).textFieldStyle(.plain).focused($focused)
+                    .frame(minHeight: 28)
+                    .onSubmit(save)
+                    .onExitCommand { editing = false }
+                    .onAppear { text = task.title; focused = true }
+                    .onChange(of: focused) { if !focused { save() } }
+                Button("Save", action: save).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.leafInk)
+            } else {
             Button(action: select) {
                 Text(task.title)
                     .fontWeight(selected ? .semibold : .regular)
@@ -140,6 +174,14 @@ struct TaskRow: View {
             }
             .buttonStyle(.plain).disabled(task.isDone).help(task.title)
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .simultaneousGesture(TapGesture(count: 2).onEnded { if !task.isDone { beginEditing() } })
+
+            if hovering {
+                HStack(spacing: 0) {
+                    if !task.isDone { IconButton(symbol: "pencil", label: "Edit", action: beginEditing) }
+                    IconButton(symbol: "trash", label: "Remove", action: delete)
+                }
+            }
 
             Menu {
                 Section("Duration") {
@@ -148,8 +190,11 @@ struct TaskRow: View {
                     }
                 }
                 Divider()
-                if !task.isDone { Button("Move to top", action: moveUp) }
-                Button("Delete", role: .destructive, action: delete)
+                if !task.isDone {
+                    Button("Edit", action: beginEditing)
+                    Button("Move to top", action: moveUp)
+                }
+                Button("Remove", role: .destructive, action: delete)
             } label: {
                 HStack(spacing: 4) {
                     Text(task.isDone ? "\(Int(task.focusedMinutes.rounded())) min focused" : Plan.duration(task.minutes)).monospacedDigit()
@@ -159,6 +204,7 @@ struct TaskRow: View {
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Options for \(task.title)")
+            }
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(selected ? Color.leafInk.opacity(0.13) : .primary.opacity(hovering ? 0.05 : 0),

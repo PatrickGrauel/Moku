@@ -10,6 +10,7 @@ final class AppModel: ObservableObject {
     @Published var settings: Settings { didSet { attempt { try store.save(settings) } } }
     @Published var plan: Plan { didSet { if plan != oldValue { attempt { try store.save(plan) } } } }
     @Published var notes: [Note] { didSet { if notes != oldValue { attempt { try store.save(notes) } } } }
+    @Published var deleted: (task: StudyTask, index: Int)?
     @Published private(set) var now = Date()
     @Published private(set) var finishedEarly: Date?
     @Published private(set) var exitUnlocksAt: Date?
@@ -43,6 +44,7 @@ final class AppModel: ObservableObject {
 
     func start(_ task: StudyTask) {
         guard session == nil, !task.isDone else { return }
+        deleted = nil
         now = Date()
         session = Session(target: task.title, start: now, minutes: task.minutes, taskID: task.id)
         saveSession()
@@ -61,6 +63,23 @@ final class AppModel: ObservableObject {
 
     func addToToday(_ note: Note) {
         if addTask(note.text) { notes.removeAll { $0.id == note.id } }
+    }
+
+    /// Accepts the same text as adding: "Mock exam 75m" also changes the time.
+    func edit(_ task: StudyTask, to text: String) {
+        guard let new = StudyTask.parse(text, defaultMinutes: task.minutes) else { return }
+        plan.update(task.id) { $0.title = new.title; $0.minutes = new.minutes }
+    }
+
+    func delete(_ task: StudyTask) {
+        guard let i = plan.tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        deleted = (plan.tasks.remove(at: i), i)
+    }
+
+    func undoDelete() {
+        guard let (task, i) = deleted else { return }
+        plan.tasks.insert(task, at: min(i, plan.tasks.count))
+        deleted = nil
     }
 
     func toggleDone(_ task: StudyTask) {
