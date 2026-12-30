@@ -10,6 +10,9 @@ final class Blocker {
     private var quietUntil = Date.distantPast
     private var lastAllowed: NSRunningApplication?
     var onBlock: (String) -> Void = { _ in }
+    var onAllowed: () -> Void = {}
+    /// While the drift screen is up, keep hiding but don't count the same slip twice.
+    var isDrifting: () -> Bool = { false }
 
     init(model: AppModel) {
         self.model = model
@@ -17,7 +20,11 @@ final class Blocker {
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated { if let app { self?.check(app) } }
+            MainActor.assumeIsolated {
+                guard let self, let app else { return }
+                self.check(app)
+                if app.processIdentifier != getpid(), !self.isBlocked(app) { self.onAllowed() }
+            }
         }
     }
 
@@ -50,7 +57,7 @@ final class Blocker {
         app.hide()
         if let lastAllowed, !lastAllowed.isTerminated { lastAllowed.activate() }
         // One switch can raise several events, and hiding may surface another blocked app.
-        guard Date() > quietUntil else { return }
+        guard Date() > quietUntil, !isDrifting() else { return }
         quietUntil = Date().addingTimeInterval(2)
         model.countBlockedAttempt()
         onBlock(app.localizedName ?? "That app")

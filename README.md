@@ -6,5 +6,5 @@ A Mac menu bar app that protects study time: a target, a real deadline, and only
 - Test: `swift test`
 - Data: `~/Library/Application Support/Thor` (plain JSON)
 
-Blocked apps are hidden, not quit, so unsaved work is safe. Force-quitting Thor stops the blocking;
+Opening a blocked app brings up a full-screen reminder of your task. Blocked apps are hidden, not quit, so unsaved work is safe. Force-quitting Thor stops the blocking;
 reopening it before the deadline resumes the session.

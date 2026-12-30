@@ -9,6 +9,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var records: [Record]
     @Published var settings: Settings { didSet { attempt { try store.save(settings) } } }
     @Published var plan: Plan { didSet { if plan != oldValue { attempt { try store.save(plan) } } } }
+    @Published var notes: [Note] { didSet { if notes != oldValue { attempt { try store.save(notes) } } } }
     @Published private(set) var now = Date()
     @Published private(set) var finishedEarly: Date?
     @Published private(set) var exitUnlocksAt: Date?
@@ -23,6 +24,7 @@ final class AppModel: ObservableObject {
         settings = store.settings()
         records = store.records()
         plan = store.plan()
+        notes = store.notes()
         session = store.session()
     }
 
@@ -50,6 +52,15 @@ final class AppModel: ObservableObject {
         guard let task = StudyTask.parse(text, defaultMinutes: settings.lastMinutes) else { return false }
         plan.tasks.append(task)
         return true
+    }
+
+    func park(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { notes.append(Note(text)) }
+    }
+
+    func addToToday(_ note: Note) {
+        if addTask(note.text) { notes.removeAll { $0.id == note.id } }
     }
 
     func toggleDone(_ task: StudyTask) {

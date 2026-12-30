@@ -9,8 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let video = VideoWindow()
     private var item: NSStatusItem!
     private let popover = NSPopover()
-    private var banner: NSPanel?
-    private var bannerToken = 0
+    private var drift: DriftController!
     private var timer: Timer?
     private var blinkOn = false
     private var lastPhase = AppModel.Phase.idle
@@ -29,7 +28,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         blocker = Blocker(model: model)
-        blocker.onBlock = { [weak self] name in self?.showBanner(blocked: name) }
+        drift = DriftController(model: model)
+        blocker.onBlock = { [weak self] name in
+            self?.popover.performClose(nil)
+            self?.drift.show(app: name)
+        }
+        blocker.onAllowed = { [weak self] in
+            if self?.drift.isShown == true { self?.drift.allowedAppActivated() }
+        }
+        blocker.isDrifting = { [weak self] in self?.drift.isShown ?? false }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self
@@ -49,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         timer = t
         tick()
         #if DEBUG
+        if let out = env["THOR_DRIFT"] { snapshotDrift(to: URL(fileURLWithPath: out)) }
         if let out = env["THOR_SNAPSHOT"] { snapshot(to: URL(fileURLWithPath: out)) }
         if let out = env["THOR_VIDEO_TEST"] { testVideo(to: URL(fileURLWithPath: out)) }
         #endif
@@ -64,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func tick() {
         model.tick()
         let phase = model.phase
+        if phase != .running && drift.isShown { drift.close() }
         if phase != lastPhase {
             if phase == .running && lastPhase == .idle { blocker.sessionStarted() }
             if phase == .review { video.close(); openPopover() }
@@ -107,42 +116,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
         popover.contentViewController?.view.window?.makeKey()
     }
-
-    private func showBanner(blocked name: String) {
-        guard let s = model.session, let screen = NSScreen.main else { return }
-        banner?.close()
-        let view = NSHostingView(rootView: BannerView(app: name, target: s.target, left: Pace.clock(s.remaining(at: Date()))))
-        view.setFrameSize(view.fittingSize)
-        let p = NSPanel(contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.isReleasedWhenClosed = false
-        p.level = .statusBar
-        p.backgroundColor = .clear
-        p.isOpaque = false
-        p.ignoresMouseEvents = true
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        p.contentView = view
-        p.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - view.frame.width / 2,
-                                 y: screen.visibleFrame.maxY - view.frame.height - 24))
-        p.orderFrontRegardless()
-        banner = p
-        bannerToken += 1
-        let token = bannerToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            if self?.bannerToken == token { self?.banner?.close(); self?.banner = nil }
-        }
-    }
-}
-
-struct BannerView: View {
-    let app: String, target: String, left: String
-    var body: some View {
-        VStack(spacing: 4) {
-            Text("\(app) can wait. \(left) left.").font(.title3.bold()).monospacedDigit()
-            Text(target).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 24).padding(.vertical, 14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-    }
 }
 
 #if DEBUG
@@ -167,6 +140,24 @@ extension AppDelegate {
                     try? r.representation(using: .png, properties: [:])!.write(to: url.deletingPathExtension().appendingPathExtension("bar.png"))
                     print("BAR", b.attributedTitle.string, b.bounds.size)
                 }
+                exit(0)
+            }
+        }
+    }
+
+    /// Draws the drift screen into a file; no window is ever shown.
+    func snapshotDrift(to url: URL) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+            let view = NSHostingView(rootView: DriftView(model: model, app: "Zen", showsControls: true) {})
+            view.frame = NSRect(x: 0, y: 0, width: 1470, height: 920)
+            let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.appearance = model.settings.theme.appearance
+            w.contentView = view
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])!.write(to: url)
                 exit(0)
             }
         }

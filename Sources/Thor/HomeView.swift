@@ -19,6 +19,7 @@ struct HomeView: View {
                 if !model.plan.tasks.isEmpty { list }
                 addField
                 startButton
+                if !model.notes.isEmpty { later }
             }
             .padding(16)
         }
@@ -64,6 +65,20 @@ struct HomeView: View {
         if model.plan.tasks.count > 7 {
             ScrollView { rows.padding(.horizontal, 8) }.frame(height: 7 * 38).padding(.horizontal, -8)
         } else { rows }
+    }
+
+    private var later: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("For later").font(.headline).padding(.top, 4)
+            ForEach(model.notes) { n in
+                HStack(spacing: 4) {
+                    Text(n.text).lineLimit(2)
+                    Spacer()
+                    IconButton(symbol: "plus", label: "Add to today") { withAnimation { model.addToToday(n) } }
+                    IconButton(symbol: "xmark", label: "Remove note") { withAnimation { model.notes.removeAll { $0.id == n.id } } }
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var addField: some View {

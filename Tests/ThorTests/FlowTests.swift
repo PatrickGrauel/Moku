@@ -21,6 +21,14 @@ final class FlowTests: XCTestCase {
         m = try model(dir)
         XCTAssertEqual(m.plan.open.map(\.title), ["Sheet"]); XCTAssertEqual(m.records.count, 1)
     }
+    func testParkedThoughtsSurviveAndCanBecomeTasks() throws {
+        var m = try model(dir)
+        m.park("  "); XCTAssertTrue(m.notes.isEmpty)
+        m.park("Call the flight school 15m"); m.park("Buy milk")
+        m = try model(dir); XCTAssertEqual(m.notes.count, 2)
+        m.addToToday(m.notes[0])
+        XCTAssertEqual(m.plan.open.first?.minutes, 15); XCTAssertEqual(m.notes.map(\.text), ["Buy milk"])
+    }
     func testUnfinishedTaskStaysOpen() throws {
         let m = try model(dir); _ = m.addTask("A")
         m.start(m.plan.tasks[0]); m.finishEarly(); m.complete(.partly)

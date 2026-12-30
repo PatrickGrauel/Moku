@@ -29,6 +29,13 @@ public struct StudyTask: Codable, Equatable, Identifiable {
     }
 }
 
+/// A thought caught during a session, to deal with afterwards.
+public struct Note: Codable, Equatable, Identifiable {
+    public var id = UUID()
+    public var text: String
+    public init(_ text: String) { self.text = text }
+}
+
 /// Today's list. Unfinished tasks carry over; finished ones clear the next day.
 public struct Plan: Codable, Equatable {
     public var tasks: [StudyTask]

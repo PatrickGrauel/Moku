@@ -32,6 +32,8 @@ public struct Store {
     public func save(_ r: [Record]) throws { try save(r, "history") }
     public func plan() -> Plan { load("plan") ?? Plan() }
     public func save(_ p: Plan) throws { try save(p, "plan") }
+    public func notes() -> [Note] { load("later") ?? [] }
+    public func save(_ n: [Note]) throws { try save(n, "later") }
     public func session() -> Session? { load("session") }
     public func save(_ s: Session?) throws {
         if let s { try save(s, "session") }
