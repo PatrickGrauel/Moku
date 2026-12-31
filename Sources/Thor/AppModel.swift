@@ -18,6 +18,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var now = Date()
     @Published private(set) var finishedEarly: Date?
     @Published private(set) var exitUnlocksAt: Date?
+    /// The session just reviewed, while its growth is on screen.
+    @Published private(set) var growth: Growth?
+    @Published var isPopoverOpen = false
     @Published var storageError: String?
 
     let store: Store
@@ -52,6 +55,7 @@ final class AppModel: ObservableObject {
     func start(_ task: StudyTask) {
         guard session == nil, !task.isDone else { return }
         deleted = nil
+        growth = nil
         now = Date()
         saveActivity()
         session = Session(target: task.title, start: now, minutes: task.minutes, taskID: task.id)
@@ -101,6 +105,10 @@ final class AppModel: ObservableObject {
         DayTimeline(day: day, records: records, session: session, activity: activity, now: now)
     }
 
+    func week(containing day: Date) -> WeekSummary {
+        WeekSummary(containing: day, records: records, activity: activity, now: now)
+    }
+
     /// Only between sessions, only after the day's first one, and not once the study day is over.
     var shouldRecordActivity: Bool {
         guard settings.recordsApps, phase != .running else { return false }
@@ -139,8 +147,12 @@ final class AppModel: ObservableObject {
 
     func complete(_ outcome: Outcome) {
         guard phase == .review else { return }
+        let before = stats, taskID = session?.taskID
         close(outcome, end: finishedEarly ?? Date())
+        if let record = records.last { growth = Growth(before: before, after: stats, record: record, taskID: taskID, at: Date()) }
     }
+
+    func dismissGrowth() { growth = nil }
 
     private func close(_ outcome: Outcome, end: Date, reason: String? = nil) {
         guard let s = session else { return }

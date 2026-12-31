@@ -25,14 +25,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.contentView = NSView()
         return p
     }()
+    private let menuBarImage = KiMark.menuBarImage()
     private var drift: DriftController!
     private var timer: Timer?
     private var blinkOn = false
     private var lastPhase = AppModel.Phase.idle
+    private var clearedFor: Date?
     private var lastSample = Date.distantPast
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let env = ProcessInfo.processInfo.environment
+        // The app was called Thor before; its data stays where it is.
         var folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Thor")
         #if DEBUG
         if let dir = env["THOR_DATA_DIR"] { folder = URL(fileURLWithPath: dir) }
@@ -95,14 +98,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let phase = model.phase
         if phase != .running && drift.isShown { drift.close() }
         if phase != lastPhase {
-            if phase == .running && lastPhase == .idle { blocker.sessionStarted() }
             if phase == .review {
                 video.close()
                 openPopover()
             }
             lastPhase = phase
         }
-        if phase == .running { blocker.sweep() }
+        if phase == .running {
+            // By session, not by phase: the next one can start before a tick has seen the break in between.
+            if clearedFor != model.session?.start { clearedFor = model.session?.start; blocker.sessionStarted() }
+            blocker.sweep()
+        }
         sampleActivity()
         blinkOn.toggle()
         updateTitle(phase)
@@ -127,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let button = item.button else { return }
         guard let s = model.session, phase != .idle else {
             button.attributedTitle = NSAttributedString(string: "")
-            button.image = NSImage(systemSymbolName: "bolt.shield", accessibilityDescription: "Thor")
+            button.image = menuBarImage
             return
         }
         button.image = nil
@@ -154,7 +160,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func popoverWillClose(_ notification: Notification) { popoverClosedAt = Date() }
-    func popoverDidClose(_ notification: Notification) { anchor.orderOut(nil) }
+    func popoverWillShow(_ notification: Notification) { model.isPopoverOpen = true }
+    func popoverDidClose(_ notification: Notification) {
+        anchor.orderOut(nil)
+        model.isPopoverOpen = false
+        model.dismissGrowth()
+    }
 
     private func openPopover() {
         guard let button = item.button, !popover.isShown else { return }

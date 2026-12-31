@@ -1,16 +1,17 @@
-# Thor
+# Moku
 
 A Mac menu bar app that protects study time: a target, a real deadline, and only the apps you need.
 
-- Build: `scripts/build-app.sh`, then open `build/Thor.app`
+- Build: `scripts/build-app.sh`, then open `build/Moku.app`
+- Icon: `scripts/make-icon.sh` redraws it from `Sources/Thor/Mark.swift`
 - Test: `swift test`
-- Data: `~/Library/Application Support/Thor` (plain JSON)
+- Data: `~/Library/Application Support/Thor` (plain JSON; the app was called Thor before, and the code still is)
 
-Between sessions, Thor notes the name of the app in front so the day timeline can show where time went.
+Between sessions, Moku notes the name of the app in front so the day timeline can show where time went.
 This stays on your Mac, is kept for 30 days, and can be switched off or deleted in Settings.
 
-In Zen, Thor allows single websites and videos. For that it reads the address of the visible tab during a
+In Zen, Moku allows single websites and videos. For that it reads the address of the visible tab during a
 session, using macOS Accessibility, and only compares it with your list. Other browsers are blocked entirely.
 
-Opening a blocked app brings up a full-screen reminder of your task. Blocked apps are hidden, not quit, so unsaved work is safe. Force-quitting Thor stops the blocking;
+Opening a blocked app brings up a full-screen reminder of your task. Blocked apps are hidden, not quit, so unsaved work is safe. Force-quitting Moku stops the blocking;
 reopening it before the deadline resumes the session.

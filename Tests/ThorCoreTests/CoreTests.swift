@@ -37,6 +37,20 @@ final class CoreTests: XCTestCase {
         for i in 1...r.count { let s = Stats(Array(r.prefix(i))).treeSize; XCTAssertGreaterThan(s, last); last = s }
         XCTAssertEqual(Stats([]).stage, "Seed")
     }
+    func testGrowthPlaysFromBeforeToAfter() {
+        let r = Record(session: session(), end: at(50), outcome: .hit)
+        let g = Growth(before: Stats([]), after: Stats([r]), record: r, taskID: nil, at: at(50))
+        XCTAssertEqual(g.before, 0); XCTAssertGreaterThan(g.after, 0); XCTAssertEqual(g.minutesToday, 50)
+        XCTAssertEqual(g.progress(at: at(50)), 0); XCTAssertEqual(g.glow(at: at(50)), 1)
+        var last = 0.0
+        for i in 1...50 { let p = g.progress(at: at(50).addingTimeInterval(Double(i) / 10)); XCTAssertGreaterThanOrEqual(p, last); last = p }
+        XCTAssertEqual(last, 1); XCTAssertEqual(g.glow(at: at(51)), 0); XCTAssertTrue(g.isOver(at: at(51)))
+    }
+    func testSeasonsFollowTheMonth() {
+        let c = Calendar(identifier: .gregorian)
+        let all = [1, 2, 3, 5, 6, 8, 9, 11, 12].map { Season(c.date(from: DateComponents(year: 2026, month: $0, day: 15))!, calendar: c) }
+        XCTAssertEqual(all, [.winter, .winter, .spring, .spring, .summer, .summer, .autumn, .autumn, .winter])
+    }
     func testAllowlist() {
         let s = Settings.standard
         for id in ["com.spotify.client", "com.anthropic.claudefordesktop", "com.apple.finder"] { XCTAssertTrue(s.allows(id)) }
@@ -111,6 +125,29 @@ final class CoreTests: XCTestCase {
         func end(_ m: Double) -> Date? { DayTimeline(day: t0, records: [r], session: nil, activity: ActivityLog(), now: at(m), calendar: utc).end }
         XCTAssertEqual(end(80), at(80)); XCTAssertEqual(end(200), at(50))
         XCTAssertTrue(DayTimeline(day: t0, records: [], session: nil, activity: ActivityLog(), now: t0, calendar: utc).isEmpty)
+    }
+    func testWeekAddsUpItsDays() {
+        // t0 is a Friday, 08:00 UTC. Weeks start on Monday here.
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!; utc.firstWeekday = 2
+        func record(_ day: Double, _ hour: Double, slips: [String] = [], blocked: Int? = nil) -> Record {
+            let start = t0.addingTimeInterval((day * 24 + hour) * 3600)
+            var s = Session(target: "A", start: start, minutes: 50, blockedAttempts: blocked ?? slips.count)
+            s.slips = slips.isEmpty ? nil : slips.map { Slip(date: start, app: $0) }
+            return Record(session: s, end: s.deadline, outcome: .hit)
+        }
+        let records = [record(-8, 0), record(-7, 0), record(-7, 3), // last week: Thursday, Friday, Friday later on
+                       record(-1, 0, slips: ["WhatsApp", "Zen"]), record(-1, 1, slips: ["WhatsApp"]), record(0, 0, blocked: 2)]
+        let gap = t0.addingTimeInterval(-24 * 3600 + 50 * 60)
+        let log = ActivityLog(spans: [ActivitySpan(app: "Mail", isStudyApp: false, start: gap, end: gap.addingTimeInterval(240)),
+                                      ActivitySpan(app: "Claude", isStudyApp: true, start: gap.addingTimeInterval(240), end: gap.addingTimeInterval(600))])
+        let w = WeekSummary(containing: t0, records: records, activity: log, now: at(60), calendar: utc)
+        XCTAssertEqual(w.days.map(\.sessions), [0, 0, 0, 2, 1, 0, 0]); XCTAssertEqual(w.focus, 150 * 60)
+        XCTAssertEqual(w.best?.date, w.days[3].date)
+        XCTAssertEqual(w.pulls.map(\.app), [WeekSummary.unnamed, "WhatsApp", "Zen"]); XCTAssertEqual(w.pulls.map(\.count), [2, 2, 1])
+        XCTAssertEqual(w.apps, [WeekSummary.App(name: "Mail", seconds: 240)])
+        XCTAssertEqual(w.previousFocus, 100 * 60) // the later Friday session hadn't happened by this point
+        let last = WeekSummary(containing: t0.addingTimeInterval(-7 * 86400), records: records, activity: log, now: at(60), calendar: utc)
+        XCTAssertEqual(last.focus, 150 * 60); XCTAssertNil(last.previousFocus); XCTAssertTrue(last.pulls.isEmpty)
     }
     func testActivitySamplesMergeAndLeaveIdleGaps() {
         var log = ActivityLog()

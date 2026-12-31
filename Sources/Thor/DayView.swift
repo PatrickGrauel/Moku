@@ -19,7 +19,7 @@ extension DayTimeline.Kind {
     }
 }
 
-private func short(_ seconds: TimeInterval) -> String {
+func short(_ seconds: TimeInterval) -> String {
     seconds > 0 && seconds < 60 ? "under 1 min" : Plan.duration(Int((seconds / 60).rounded()))
 }
 private func clock(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
@@ -72,6 +72,7 @@ struct DayStrip: View {
 struct DayView: View {
     @ObservedObject var model: AppModel
     var close: () -> Void
+    @State var showsWeek = false
     @State private var offset = 0
     @State private var hovered: Date?
 
@@ -80,25 +81,59 @@ struct DayView: View {
     private var earliest: Date? { model.records.map(\.start).min() }
 
     var body: some View {
-        let t = model.timeline(for: day)
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 2) {
-                IconButton(symbol: "chevron.left", label: "Previous day") { offset -= 1; hovered = nil }
-                    .disabled(earliest.map { calendar.startOfDay(for: day) <= $0 } ?? true)
-                Text(offset == 0 ? "Today" : offset == -1 ? "Yesterday" : day.formatted(.dateTime.weekday(.wide).day().month()))
-                    .font(.title3.bold()).padding(.horizontal, 4)
-                IconButton(symbol: "chevron.right", label: "Next day") { offset += 1; hovered = nil }.disabled(offset == 0)
-                Spacer()
-                Button("Done", action: close).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.leafInk)
-            }
-            if t.isEmpty {
-                Text("No sessions on this day.").foregroundStyle(.secondary).padding(.vertical, 24).frame(maxWidth: .infinity)
+            header
+            if showsWeek {
+                WeekView(week: model.week(containing: day), now: model.now, recordsApps: model.settings.recordsApps) { date in
+                    offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: model.now), to: date).day ?? 0
+                    showsWeek = false
+                }
             } else {
-                totals(t)
-                chart(t)
-                blocks(t)
+                let t = model.timeline(for: day)
+                if t.isEmpty {
+                    Text("No sessions on this day.").foregroundStyle(.secondary).padding(.vertical, 24).frame(maxWidth: .infinity)
+                } else {
+                    totals(t)
+                    chart(t)
+                    blocks(t)
+                }
             }
         }
+    }
+
+    private var header: some View {
+        HStack(spacing: 2) {
+            IconButton(symbol: "chevron.left", label: showsWeek ? "Previous week" : "Previous day") { step(-1) }
+                .disabled(earliest.map { periodStart(day) <= $0 } ?? true)
+            Text(title).font(.heading(17)).lineLimit(1).minimumScaleFactor(0.8).padding(.horizontal, 4)
+            IconButton(symbol: "chevron.right", label: showsWeek ? "Next week" : "Next day") { step(1) }
+                .disabled(periodStart(day) >= periodStart(model.now))
+            Spacer(minLength: 4)
+            Picker("Period", selection: $showsWeek) { Text("Day").tag(false); Text("Week").tag(true) }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.trailing, 8)
+            Button("Done", action: close).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.indigoInk).fixedSize()
+        }
+    }
+
+    private func periodStart(_ d: Date) -> Date {
+        showsWeek ? calendar.dateInterval(of: .weekOfYear, for: d)?.start ?? d : calendar.startOfDay(for: d)
+    }
+
+    /// Never past today, so switching back to days lands on a real one.
+    private func step(_ by: Int) {
+        offset = min(0, offset + by * (showsWeek ? 7 : 1))
+        hovered = nil
+    }
+
+    private var title: String {
+        guard showsWeek else {
+            return offset == 0 ? "Today" : offset == -1 ? "Yesterday" : day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        }
+        let start = periodStart(day), current = periodStart(model.now)
+        if start == current { return "This week" }
+        if calendar.date(byAdding: .weekOfYear, value: 1, to: start) == current { return "Last week" }
+        let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
+        return (start..<end).formatted(.interval.day().month(.abbreviated))
     }
 
     /// Doubles as the legend.

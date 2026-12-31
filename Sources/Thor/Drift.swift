@@ -79,11 +79,8 @@ struct DriftView: View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 backdrop
-                Canvas { ctx, s in
-                    ctx.fill(Path(ellipseIn: CGRect(x: -s.width * 0.35, y: s.height * 0.80, width: s.width * 1.1, height: s.height)), with: .color(.hillBack))
-                    ctx.fill(Path(ellipseIn: CGRect(x: -s.width * 0.1, y: s.height * 0.86, width: s.width * 1.5, height: s.height)), with: .color(.hill))
-                }
-                TreeView(size: model.stats.treeSize)
+                Hills(season: Season(model.now), back: 0.80, front: 0.845, sun: 0.66, sunSize: 0.10).environment(\.theme, .auto)
+                TreeView(size: model.stats.treeSize, season: Season(model.now))
                     .frame(width: geo.size.height * 0.62, height: geo.size.height * 0.46)
                     .position(x: geo.size.width * 0.5, y: geo.size.height * 0.705)
                 if showsControls, let s = model.session {
@@ -98,12 +95,12 @@ struct DriftView: View {
 
     @ViewBuilder private var backdrop: some View {
         if model.settings.theme == .glass { BlurBehind() }
-        else { LinearGradient(colors: [.skyTop, .skyBottom], startPoint: .top, endPoint: .bottom) }
+        else { LinearGradient(colors: [.skyTop, .skyMiddle, .skyBottom], startPoint: .top, endPoint: .bottom) }
     }
 
     private func controls(_ s: Session) -> some View {
         VStack(spacing: 14) {
-            Text("\(app) can wait.").font(.system(size: 40, weight: .bold)).multilineTextAlignment(.center)
+            Text("\(app) can wait.").font(.heading(38)).multilineTextAlignment(.center)
             Text("\(Text(Pace.clock(s.remaining(at: model.now))).fontWeight(.semibold)) left for \(s.target)")
                 .font(.title3).monospacedDigit().multilineTextAlignment(.center)
             Button(action: submit) {

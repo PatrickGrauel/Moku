@@ -50,4 +50,21 @@ final class FlowTests: XCTestCase {
         m.abandon(reason: "a perfectly good reason"); XCTAssertEqual(m.phase, .running)
         m.requestExit(); m.abandon(reason: "a perfectly good reason"); XCTAssertEqual(m.phase, .running)
     }
+    func testFinishingShowsGrowthUntilTheNextStart() throws {
+        let m = try model(dir); _ = m.addTask("A 25m"); _ = m.addTask("B 25m")
+        let first = m.plan.tasks[0]
+        m.start(first); m.finishEarly(); XCTAssertNil(m.growth)
+        m.complete(.partly)
+        XCTAssertEqual(m.phase, .idle)
+        XCTAssertEqual(m.growth?.before, 0); XCTAssertEqual(m.growth?.after, m.stats.treeSize)
+        XCTAssertEqual(m.growth?.finished, false); XCTAssertEqual(m.growth?.taskID, first.id)
+        m.start(m.plan.tasks[1]); XCTAssertNil(m.growth)
+        m.finishEarly(); m.complete(.hit); XCTAssertEqual(m.growth?.finished, true)
+        m.dismissGrowth(); XCTAssertNil(m.growth)
+    }
+    func testNoGrowthWhileTheSessionStillRuns() throws {
+        let m = try model(dir); _ = m.addTask("A"); m.start(m.plan.tasks[0])
+        m.finishEarly(); m.resumeSession(); m.complete(.hit)
+        XCTAssertEqual(m.phase, .running); XCTAssertNil(m.growth)
+    }
 }

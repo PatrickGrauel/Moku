@@ -5,6 +5,7 @@ struct HomeView: View {
     @ObservedObject var model: AppModel
     var openSettings: () -> Void
     var openDay: () -> Void
+    var openWeek: () -> Void = {}
     @State private var selected: UUID?
     @State private var draft = ""
     @State private var drag: (id: UUID, from: Int, offset: CGFloat)?
@@ -16,7 +17,7 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TreeCard(stats: model.stats, now: model.now, daysToExam: model.settings.daysToExam(from: model.now))
+            TreeCard(stats: model.stats, now: model.now, daysToExam: model.settings.daysToExam(from: model.now), isVisible: model.isPopoverOpen)
             VStack(spacing: 12) {
                 let day = model.timeline(for: model.now)
                 if !day.isEmpty { DayStrip(day: day, open: openDay).padding(.bottom, 4) }
@@ -27,7 +28,7 @@ struct HomeView: View {
                         Text("Removed \(d.task.title)").lineLimit(1).foregroundStyle(.secondary)
                         Spacer()
                         Button("Undo") { withAnimation { model.undoDelete() } }
-                            .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.leafInk)
+                            .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.indigoInk)
                     }
                     .font(.callout)
                     .task(id: d.task.id) {
@@ -43,21 +44,22 @@ struct HomeView: View {
         }
         .overlay(alignment: .topTrailing) {
             Menu {
+                if !model.records.isEmpty { Button("This week", action: openWeek) }
                 Button("Settings", action: openSettings)
                 Divider()
-                Button("Quit Thor") { NSApp.terminate(nil) }
+                Button("Quit Moku") { NSApp.terminate(nil) }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold)).frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel("Settings and quit")
+            .accessibilityLabel("More")
             .padding(8)
         }
     }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Today").font(.title3.bold())
+            Text("Today").font(.heading(17))
             Spacer()
             if !model.plan.open.isEmpty {
                 Text("\(Plan.duration(model.plan.minutesLeft)) left, done by \(model.plan.finish(startingAt: model.now).formatted(date: .omitted, time: .shortened))")
@@ -140,7 +142,7 @@ struct HomeView: View {
             .accessibilityLabel("Start \(t.title), \(Plan.duration(t.minutes))")
         } else if model.plan.doneCount > 0 {
             Label("All done. Enjoy your evening.", systemImage: "checkmark.seal.fill")
-                .foregroundStyle(Color.leafInk).padding(.vertical, 6)
+                .foregroundStyle(Color.indigoInk).padding(.vertical, 6)
         }
     }
 }
@@ -170,8 +172,10 @@ struct TaskRow: View {
     var body: some View {
         HStack(spacing: 9) {
             Button(action: toggle) {
-                Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 17)).foregroundStyle(task.isDone || selected ? Color.leafInk : .secondary)
+                Group {
+                    if task.isDone { Seal(size: 18) { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)) } }
+                    else { RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? Color.indigoInk : .secondary, lineWidth: 1.5).frame(width: 17, height: 17) }
+                }
                     .frame(width: 24, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -184,7 +188,7 @@ struct TaskRow: View {
                     .onExitCommand { editing = false }
                     .onAppear { text = task.title; focused = true }
                     .onChange(of: focused) { if !focused { save() } }
-                Button("Save", action: save).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.leafInk)
+                Button("Save", action: save).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.indigoInk)
             } else {
                 Text(task.title)
                     .fontWeight(selected ? .semibold : .regular)
@@ -234,10 +238,10 @@ struct TaskRow: View {
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(selected ? Color.leafInk.opacity(0.13) : .primary.opacity(hovering ? 0.05 : 0),
-                    in: RoundedRectangle(cornerRadius: 9))
+        .background(selected ? Color.indigoInk.opacity(0.13) : .primary.opacity(hovering ? 0.05 : 0),
+                    in: RoundedRectangle(cornerRadius: 6))
         .background {
-            if lifted { RoundedRectangle(cornerRadius: 9).fill(.regularMaterial).shadow(color: .black.opacity(0.3), radius: 6, y: 2) }
+            if lifted { RoundedRectangle(cornerRadius: 6).fill(.regularMaterial).shadow(color: .black.opacity(0.3), radius: 6, y: 2) }
         }
         .onHover { hovering = $0 }
     }
@@ -246,19 +250,17 @@ struct TaskRow: View {
 struct TreeCard: View {
     let stats: Stats, now: Date
     let daysToExam: Int?
+    var isVisible = false
     @Environment(\.theme) private var theme
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             // Glass lets the desktop be the sky.
-            if theme != .glass { LinearGradient(colors: [.skyTop, .skyBottom], startPoint: .top, endPoint: .bottom) }
-            Canvas { ctx, s in
-                ctx.fill(Path(ellipseIn: CGRect(x: -s.width * 0.35, y: s.height * 0.70, width: s.width * 1.1, height: s.height)), with: .color(.hillBack.opacity(theme == .glass ? 0.45 : 1)))
-                ctx.fill(Path(ellipseIn: CGRect(x: -s.width * 0.1, y: s.height * 0.80, width: s.width * 1.5, height: s.height)), with: .color(.hill.opacity(theme == .glass ? 0.6 : 1)))
-            }
-            TreeView(size: stats.treeSize).frame(width: 190).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 22)
+            if theme != .glass { LinearGradient(colors: [.skyTop, .skyMiddle, .skyBottom], startPoint: .top, endPoint: .bottom) }
+            Hills(season: Season(now))
+            LivingTree(size: stats.treeSize, season: Season(now), isVisible: isVisible).frame(width: 190).frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 22)
             VStack(alignment: .leading, spacing: 3) {
-                Text(stats.stage).font(.title2.bold())
+                Text(stats.stage).font(.heading(21))
                 Text("\(Int(stats.minutes(onDayOf: now))) min focused today")
                 if let h = stats.hitRate { Text("\(Int((h * 100).rounded()))% of sessions finished") }
                 if let d = daysToExam { Text(d == 0 ? "Exam today" : "\(d) day\(d == 1 ? "" : "s") to exam").fontWeight(.semibold) }
