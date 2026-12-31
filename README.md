@@ -7,7 +7,7 @@ A Mac menu bar app that protects study time: a target, a real deadline, and only
 Needs macOS 14 or later and Apple's developer tools (`xcode-select --install`).
 
 ```bash
-git clone https://github.com/PatrickGrauel/Thor.git Moku && cd Moku && scripts/build-app.sh && open build/Moku.app
+git clone https://github.com/PatrickGrauel/Moku.git && cd Moku && scripts/build-app.sh && open build/Moku.app
 ```
 
 Moku appears in the menu bar as 木. Choose the apps you need while studying under ••• > Settings; all others are hidden during a session.
