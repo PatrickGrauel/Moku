@@ -29,3 +29,7 @@ session, using macOS Accessibility, and only compares it with your list. Other b
 
 Opening a blocked app brings up a full-screen reminder of your task. Blocked apps are hidden, not quit, so unsaved work is safe. Force-quitting Moku stops the blocking;
 reopening it before the deadline resumes the session.
+
+## Licence
+
+[MIT](LICENSE)
