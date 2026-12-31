@@ -307,7 +307,7 @@ struct SettingsView: View {
                 ForEach(model.settings.sites, id: \.self) { s in
                     row(s) { model.settings.sites.removeAll { $0 == s } }
                 }
-                TextField("Add a website, e.g. easa.europa.eu", text: $site).field().padding(.top, 4).onSubmit(addSite)
+                TextField("Add a website, e.g. wikipedia.org", text: $site).field().padding(.top, 4).onSubmit(addSite)
                 if !site.isEmpty && !Sites.canAllow(site) {
                     Text("Enter a website address. Add YouTube as single videos below.").font(.callout).foregroundStyle(.secondary)
                 }

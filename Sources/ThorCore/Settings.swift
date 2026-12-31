@@ -46,6 +46,7 @@ public struct Settings: Codable, Equatable {
     private var redBox: Bool?
     private var allowedSites: [String]?
     /// Hosts allowed in a browser that Thor can read tab by tab.
+    /// Files saved before sites could be edited have none stored and keep the one that was built in then.
     public var sites: [String] {
         get { allowedSites ?? ["atplquestions.com"] }
         set { allowedSites = newValue }
@@ -75,16 +76,13 @@ public struct Settings: Codable, Equatable {
         self.lastMinutes = lastMinutes
     }
 
-    public static let standard = Settings(
-        allowed: [
-            AllowedApp(id: "com.apple.Safari.WebApp.EBB98CE5-8D1B-4E13-8E95-28F1030FD783", name: "ATPLQ"),
-            AllowedApp(id: "com.anthropic.claudefordesktop", name: "Claude"),
-            AllowedApp(id: "com.electron.brain.fm", name: "Brain.fm"),
-            AllowedApp(id: "com.spotify.client", name: "Spotify"),
-            AllowedApp(id: "com.apple.Preview", name: "Preview"),
-            AllowedApp(id: "com.apple.calculator", name: "Calculator"),
-        ],
-        videos: [StudyVideo(id: "zR__MlCbZAQ", title: "Study with Phil")], examDate: nil, lastMinutes: 50)
+    /// What a new user starts with: nothing personal, only two tools every Mac has.
+    public static let standard: Settings = {
+        var s = Settings(allowed: [AllowedApp(id: "com.apple.Preview", name: "Preview"), AllowedApp(id: "com.apple.calculator", name: "Calculator")],
+                         videos: [], examDate: nil, lastMinutes: 50)
+        s.sites = []
+        return s
+    }()
 
     /// Always usable, so a session can never lock you out of the Mac itself.
     static let system: Set<String> = [

@@ -52,7 +52,8 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(all, [.winter, .winter, .spring, .spring, .summer, .summer, .autumn, .autumn, .winter])
     }
     func testAllowlist() {
-        let s = Settings.standard
+        var s = Settings.standard
+        s.allowed += [AllowedApp(id: "com.spotify.client", name: "Spotify"), AllowedApp(id: "com.anthropic.claudefordesktop", name: "Claude")]
         for id in ["com.spotify.client", "com.anthropic.claudefordesktop", "com.apple.finder"] { XCTAssertTrue(s.allows(id)) }
         for id in ["app.zen-browser.zen", "com.google.Chrome", "com.apple.Safari", "net.whatsapp.WhatsApp"] { XCTAssertFalse(s.allows(id)) }
     }
@@ -163,8 +164,18 @@ final class CoreTests: XCTestCase {
         p.move(p.tasks[2].id, to: -4); XCTAssertEqual(p.tasks.map(\.title), ["A", "B", "C"])
         p.move(p.tasks[1].id, to: 99); XCTAssertEqual(p.tasks.map(\.title), ["A", "C", "B"])
     }
+    func testNewUsersStartNeutralAndOldFilesKeepTheirSite() throws {
+        let new = Settings.standard
+        XCTAssertEqual(new.allowed.map(\.name), ["Preview", "Calculator"])
+        XCTAssertTrue(new.videos.isEmpty); XCTAssertTrue(new.sites.isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(new)), new)
+        // Saved before sites were stored.
+        let old = try JSONDecoder().decode(Settings.self, from: Data(#"{"allowed":[{"id":"a.b","name":"B"}],"videos":[],"lastMinutes":50}"#.utf8))
+        XCTAssertEqual(old.sites, ["atplquestions.com"]); XCTAssertEqual(old.allowed.map(\.name), ["B"])
+    }
     func testPages() {
-        let s = Settings.standard
+        var s = Settings.standard
+        s.sites = ["atplquestions.com"]; s.videos = [StudyVideo(id: "zR__MlCbZAQ", title: "Study")]
         for ok in ["https://app.atplquestions.com/quiz?id=3", "http://atplquestions.com", "about:newtab", "file:///a.pdf",
                    "https://www.youtube.com/watch?v=zR__MlCbZAQ&t=60s", "https://youtu.be/zR__MlCbZAQ"] { XCTAssertTrue(s.allowsPage(ok), ok) }
         for no in ["https://www.youtube.com/", "https://www.youtube.com/watch?v=abcdefghijk", "https://www.chess.com/play",
