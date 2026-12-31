@@ -76,12 +76,19 @@ struct GlassSurface: ViewModifier {
     let radius: CGFloat
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius)
+        // Older developer tools don't know Liquid Glass, so they build without it.
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             content.glassEffect(.regular.interactive(), in: shape)
-        } else {
-            content.background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(.white.opacity(0.25)))
-        }
+        } else { translucent(content, shape) }
+        #else
+        translucent(content, shape)
+        #endif
+    }
+
+    private func translucent(_ content: Content, _ shape: RoundedRectangle) -> some View {
+        content.background(.ultraThinMaterial, in: shape)
+            .overlay(shape.strokeBorder(.white.opacity(0.25)))
     }
 }
 
