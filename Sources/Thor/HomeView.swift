@@ -43,16 +43,10 @@ struct HomeView: View {
             .padding(16)
         }
         .overlay(alignment: .topTrailing) {
-            Menu {
-                if !model.records.isEmpty { Button("This week", action: openWeek) }
-                Button("Settings", action: openSettings)
-                Divider()
-                Button("Quit Moku") { NSApp.terminate(nil) }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold)).frame(width: 28, height: 28).contentShape(Rectangle())
+            HStack(spacing: 2) {
+                if !model.records.isEmpty { IconButton(symbol: "calendar", label: "This week", isProminent: true, action: openWeek) }
+                IconButton(symbol: "gearshape", label: "Settings", isProminent: true, action: openSettings)
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel("More")
             .padding(8)
         }
     }

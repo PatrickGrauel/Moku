@@ -5,6 +5,7 @@ struct RootView: View {
     @ObservedObject var model: AppModel
     var play: (StudyVideo) -> Void
     @State var showSettings = false
+    var settingsTab = SettingsTab.allowed
     @State var showDay = false
     @State private var startsWithWeek = false
 
@@ -17,7 +18,7 @@ struct RootView: View {
             if model.phase == .running { RunningView(model: model, play: play).padding(18) }
             else if model.phase == .review || model.growth != nil { ReviewView(model: model) }
             else {
-                if showSettings { SettingsView(model: model) { showSettings = false }.padding(18) }
+                if showSettings { SettingsView(model: model, tab: settingsTab) { showSettings = false }.padding(18) }
                 else if showDay { DayView(model: model, close: { showDay = false }, showsWeek: startsWithWeek).padding(18) }
                 else { HomeView(model: model, openSettings: { showSettings = true }, openDay: { startsWithWeek = false; showDay = true },
                                 openWeek: { startsWithWeek = true; showDay = true }) }
@@ -262,120 +263,5 @@ struct FinishedPanel: View {
 
     private func today(_ minutes: Double) -> some View {
         Text("\(Plan.duration(Int(max(0, minutes).rounded()))) focused today").foregroundStyle(.secondary).monospacedDigit()
-    }
-}
-
-struct SettingsView: View {
-    @ObservedObject var model: AppModel
-    var close: () -> Void
-    @State private var link = ""
-    @State private var title = ""
-    @State private var site = ""
-
-    private var candidates: [AllowedApp] {
-        NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && !model.settings.allows($0.bundleIdentifier) }
-            .compactMap { a in a.bundleIdentifier.map { AllowedApp(id: $0, name: a.localizedName ?? $0) } }
-            .sorted { $0.name < $1.name }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Text("Settings").font(.heading(21))
-                Spacer()
-                Button("Done", action: close).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Color.indigoInk)
-            }
-            ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-            section("Theme") {
-                Picker("Theme", selection: $model.settings.theme) {
-                    ForEach(Theme.allCases, id: \.self) { Text($0.name).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
-            }
-            section("Allowed during a session") {
-                ForEach(model.settings.allowed) { a in
-                    row(a.name) { model.settings.allowed.removeAll { $0.id == a.id } }
-                }
-                Menu {
-                    ForEach(candidates) { a in Button(a.name) { model.settings.allowed.append(a) } }
-                } label: { Label("Add an open app", systemImage: "plus").foregroundStyle(Color.indigoInk) }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.top, 4)
-            }
-            section("Websites allowed in Zen") {
-                ForEach(model.settings.sites, id: \.self) { s in
-                    row(s) { model.settings.sites.removeAll { $0 == s } }
-                }
-                TextField("Add a website, e.g. wikipedia.org", text: $site).field().padding(.top, 4).onSubmit(addSite)
-                if !site.isEmpty && !Sites.canAllow(site) {
-                    Text("Enter a website address. Add YouTube as single videos below.").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            section("Study videos") {
-                ForEach(model.settings.videos) { v in
-                    row(v.title) { model.settings.videos.removeAll { $0.id == v.id } }
-                }
-                TextField("YouTube link", text: $link).field().padding(.top, 4)
-                if StudyVideo.videoID(from: link) != nil {
-                    HStack(spacing: 8) {
-                        TextField("Name", text: $title).field()
-                        Button("Add", action: addVideo).buttonStyle(SoftButton()).frame(width: 70)
-                    }
-                } else if !link.isEmpty {
-                    Text("Paste the link of a single YouTube video.").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            section("Menu bar timer") {
-                Toggle("Red box for the whole session", isOn: $model.settings.alwaysBoxed).toggleStyle(.checkbox)
-                Text("When off, the box only flashes at checkpoints and in the last minute.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            section("Timeline") {
-                Toggle("Record which apps I use between sessions", isOn: $model.settings.recordsApps).toggleStyle(.checkbox)
-                Text("App names only, kept on this Mac for 30 days.").font(.callout).foregroundStyle(.secondary)
-                if !model.activity.spans.isEmpty {
-                    Button("Delete recorded apps") { model.clearActivity() }.buttonStyle(.plain).foregroundStyle(Color.indigoInk)
-                }
-            }
-            section("Exam") {
-                Toggle("Show days to exam", isOn: Binding(
-                    get: { model.settings.examDate != nil },
-                    set: { model.settings.examDate = $0 ? Date().addingTimeInterval(30 * 86400) : nil }))
-                    .toggleStyle(.checkbox)
-                if let d = model.settings.examDate {
-                    DatePicker("Date", selection: Binding(get: { d }, set: { model.settings.examDate = $0 }), displayedComponents: .date)
-                }
-            }
-            }
-            .padding(.trailing, 12)
-            }
-            .frame(height: 520)
-            .padding(.trailing, -12)
-        }
-    }
-
-    private func addSite() {
-        guard Sites.canAllow(site), let host = Sites.host(from: site) else { return }
-        if !model.settings.sites.contains(host) { model.settings.sites.append(host) }
-        site = ""
-    }
-
-    private func addVideo() {
-        guard let id = StudyVideo.videoID(from: link) else { return }
-        model.settings.videos.removeAll { $0.id == id }
-        model.settings.videos.append(StudyVideo(id: id, title: title.isEmpty ? "Study video" : title))
-        link = ""; title = ""
-    }
-
-    private func section<C: View>(_ name: String, @ViewBuilder content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.headline).padding(.bottom, 2)
-            content()
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func row(_ name: String, remove: @escaping () -> Void) -> some View {
-        HStack { Text(name); Spacer(); IconButton(symbol: "minus.circle", label: "Remove \(name)", action: remove) }
     }
 }

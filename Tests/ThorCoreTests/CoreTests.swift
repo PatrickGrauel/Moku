@@ -173,6 +173,15 @@ final class CoreTests: XCTestCase {
         let old = try JSONDecoder().decode(Settings.self, from: Data(#"{"allowed":[{"id":"a.b","name":"B"}],"videos":[],"lastMinutes":50}"#.utf8))
         XCTAssertEqual(old.sites, ["atplquestions.com"]); XCTAssertEqual(old.allowed.map(\.name), ["B"])
     }
+    func testIconColorIsKeptAndOldFilesStayAutomatic() throws {
+        let old = try JSONDecoder().decode(Settings.self, from: Data(#"{"allowed":[],"videos":[],"lastMinutes":50}"#.utf8))
+        XCTAssertEqual(old.iconColor, .auto); XCTAssertEqual(Settings.standard.iconColor, .auto)
+        for c in IconColor.allCases {
+            var s = old
+            s.iconColor = c
+            XCTAssertEqual(try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s)).iconColor, c)
+        }
+    }
     func testPages() {
         var s = Settings.standard
         s.sites = ["atplquestions.com"]; s.videos = [StudyVideo(id: "zR__MlCbZAQ", title: "Study")]

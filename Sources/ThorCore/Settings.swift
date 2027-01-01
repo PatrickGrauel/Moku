@@ -37,6 +37,12 @@ public enum Theme: String, Codable, CaseIterable {
     public var name: String { rawValue.capitalized }
 }
 
+/// The menu bar icon's colour. Auto lets macOS pick black or white to suit the menu bar.
+public enum IconColor: String, Codable, CaseIterable {
+    case auto, white, black, red, yellow
+    public var name: String { rawValue.capitalized }
+}
+
 public struct Settings: Codable, Equatable {
     public var allowed: [AllowedApp]
     public var videos: [StudyVideo]
@@ -62,6 +68,12 @@ public struct Settings: Codable, Equatable {
     public var theme: Theme {
         get { look ?? .auto }
         set { look = newValue }
+    }
+    private var icon: IconColor?
+    /// nil in older files, which keep the automatic colour.
+    public var iconColor: IconColor {
+        get { icon ?? .auto }
+        set { icon = newValue }
     }
     /// Red box around the menu bar time for the whole session, instead of only when it blinks.
     public var alwaysBoxed: Bool {

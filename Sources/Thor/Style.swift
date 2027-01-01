@@ -140,12 +140,14 @@ struct SoftButton: ButtonStyle {
 
 struct IconButton: View {
     let symbol: String, label: String
+    /// Full contrast, for icons that sit on a picture.
+    var isProminent = false
     let action: () -> Void
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 13, weight: .medium))
-                .foregroundStyle(hovering ? .primary : .secondary)
+                .foregroundStyle(hovering || isProminent ? .primary : .secondary)
                 .frame(width: 26, height: 26)
                 .background(.primary.opacity(hovering ? 0.09 : 0), in: Circle())
                 .contentShape(Circle())
@@ -164,3 +166,16 @@ struct Field: ViewModifier {
     }
 }
 extension View { func field() -> some View { modifier(Field()) } }
+
+extension IconColor {
+    /// nil for Auto. Red and yellow are bright enough to read on both light and dark menu bars.
+    var nsColor: NSColor? {
+        switch self {
+        case .auto: nil
+        case .white: .white
+        case .black: .black
+        case .red: NSColor(srgbRed: 0.90, green: 0.24, blue: 0.18, alpha: 1)
+        case .yellow: NSColor(srgbRed: 0.98, green: 0.76, blue: 0.10, alpha: 1)
+        }
+    }
+}

@@ -67,4 +67,11 @@ final class FlowTests: XCTestCase {
         m.finishEarly(); m.resumeSession(); m.complete(.hit)
         XCTAssertEqual(m.phase, .running); XCTAssertNil(m.growth)
     }
+    func testInstalledAppsAreFoundOnceWithPlainNames() {
+        let apps = InstalledApps.all()
+        XCTAssertTrue(apps.contains { $0.id == "com.apple.calculator" })
+        XCTAssertTrue(apps.contains { $0.id == "com.apple.ActivityMonitor" }, "Apps in Utilities are missing")
+        XCTAssertEqual(Set(apps.map(\.id)).count, apps.count)
+        XCTAssertFalse(apps.contains { $0.name.hasSuffix(".app") })
+    }
 }

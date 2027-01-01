@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.contentView = NSView()
         return p
     }()
-    private let menuBarImage = KiMark.menuBarImage()
+    private let menuBarImages = Dictionary(uniqueKeysWithValues: IconColor.allCases.map { ($0, KiMark.menuBarImage($0.nsColor)) })
     private var drift: DriftController!
     private var timer: Timer?
     private var blinkOn = false
@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let button = item.button else { return }
         guard let s = model.session, phase != .idle else {
             button.attributedTitle = NSAttributedString(string: "")
-            button.image = menuBarImage
+            button.image = menuBarImages[model.settings.iconColor]
             return
         }
         button.image = nil
@@ -185,7 +185,7 @@ extension AppDelegate {
     /// Renders the current screen without needing screen-recording permission.
     func snapshot(to url: URL) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
-            let view = NSHostingView(rootView: RootView(model: model, play: { _ in }, showSettings: ProcessInfo.processInfo.environment["THOR_SETTINGS"] != nil, showDay: ProcessInfo.processInfo.environment["THOR_DAY"] != nil).background(Color(nsColor: .windowBackgroundColor)))
+            let view = NSHostingView(rootView: RootView(model: model, play: { _ in }, showSettings: ProcessInfo.processInfo.environment["THOR_SETTINGS"] != nil, settingsTab: SettingsTab(rawValue: ProcessInfo.processInfo.environment["THOR_SETTINGS"] ?? "") ?? .allowed, showDay: ProcessInfo.processInfo.environment["THOR_DAY"] != nil).background(Color(nsColor: .windowBackgroundColor)))
             let w = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false
             w.contentView = view

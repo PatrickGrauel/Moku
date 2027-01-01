@@ -10,7 +10,7 @@ Needs macOS 14 or later and Apple's developer tools (`xcode-select --install`).
 git clone https://github.com/PatrickGrauel/Moku.git && cd Moku && scripts/build-app.sh && open build/Moku.app
 ```
 
-Moku appears in the menu bar as 木. Choose the apps you need while studying under ••• > Settings; all others are hidden during a session.
+Moku appears in the menu bar as 木. Choose the apps you need while studying in Settings (the gear); all others are hidden during a session.
 
 ## Develop
 

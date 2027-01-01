@@ -22,15 +22,16 @@ struct KiMark: Shape {
         return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: rect.width / 100, y: rect.height / 100))
     }
 
-    /// A template image, so macOS colours it to suit the menu bar.
-    static func menuBarImage() -> NSImage {
+    /// Without a colour it's a template image, so macOS colours it to suit the menu bar.
+    static func menuBarImage(_ color: NSColor? = nil) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { r in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.addPath(KiMark(extra: 4).path(in: r.insetBy(dx: 0.5, dy: 0.5)).cgPath)
+            ctx.setFillColor((color ?? .black).cgColor)
             ctx.fillPath()
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = color == nil
         image.accessibilityDescription = "Moku"
         return image
     }
