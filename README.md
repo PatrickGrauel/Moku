@@ -12,6 +12,14 @@ git clone https://github.com/PatrickGrauel/Moku.git && cd Moku && scripts/build-
 
 Moku appears in the menu bar as 木. Choose the apps you need while studying in Settings (the gear); all others are hidden during a session.
 
+### Update
+
+The install command only works once. To get the latest version, quit Moku (in Settings > General, or under ••• in older versions), then run this in the `Moku` folder you cloned:
+
+```bash
+git pull && scripts/build-app.sh && open build/Moku.app
+```
+
 ## Develop
 
 - Build: `scripts/build-app.sh`, then open `build/Moku.app`
